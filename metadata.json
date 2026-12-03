@@ -1,0 +1,6 @@
+{
+  "name": "Live Star",
+  "description": "Live Star is a live streaming social platform featuring real-time live rooms, multi-guest seats, real-time chat, animated virtual gifts, coin & diamond wallets, agency host management, and a super admin dashboard.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

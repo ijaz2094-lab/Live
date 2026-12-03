@@ -1,0 +1,590 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Public profile, social counters, wallet balances, and status for a Live Star user.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Firebase Auth UID" },
+        "starId": { "type": "string", "description": "Unique Live Star user ID" },
+        "displayName": { "type": "string", "description": "Display name" },
+        "username": { "type": "string", "description": "Unique @username handle" },
+        "gender": { "type": "string", "enum": ["", "FEMALE", "MALE"], "description": "User gender for host live eligibility rules" },
+        "userLevel": { "type": "integer", "description": "Host/user level (Men require level >= 5 to go live)" },
+        "hostVerified": { "type": "boolean", "description": "True when face, original photo, phone, and details are verified" },
+        "faceVerified": { "type": "boolean", "description": "True when live camera face verification is completed" },
+        "hostPhoneVerified": { "type": "boolean", "description": "True when phone OTP verification is completed" },
+        "originalLivePhotoUrl": { "type": "string", "description": "Original clear photo used for live stream listings" },
+        "hostCityCountry": { "type": "string", "description": "City and country on creator profile" },
+        "bio": { "type": "string", "description": "User bio" },
+        "avatarUrl": { "type": "string", "description": "Profile picture URI or preset key" },
+        "galleryPhotos": { "type": "array", "description": "Up to 6 changeable host gallery photos" },
+        "online": { "type": "boolean", "description": "Online presence flag" },
+        "accountStatus": { "type": "string", "enum": ["ACTIVE", "SUSPENDED", "BANNED"] },
+        "role": { "type": "string", "enum": ["USER", "HOST", "AGENCY_OWNER", "ADMIN"] },
+        "agencyId": { "type": "string", "description": "Joined agency ID if host or owner" },
+        "coins": { "type": "integer", "description": "Spendable coin balance" },
+        "diamonds": { "type": "integer", "description": "Earned diamond balance" },
+        "followersCount": { "type": "integer" },
+        "followingCount": { "type": "integer" },
+        "totalGiftsSent": { "type": "integer" },
+        "totalGiftsReceived": { "type": "integer" },
+        "preferredLanguage": { "type": "string" },
+        "darkModeEnabled": { "type": "boolean" },
+        "dailyLiveMinutes": { "type": "integer", "description": "Live room streaming minutes earned today" },
+        "dailyPartyMinutes": { "type": "integer", "description": "Party room streaming minutes earned today" },
+        "lastRewardDate": { "type": "string", "description": "YYYY-MM-DD date of last daily task counter reset" },
+        "lastLiveRewardClaimDate": { "type": "string", "description": "YYYY-MM-DD date live hourly reward was claimed" },
+        "lastPartyRewardClaimDate": { "type": "string", "description": "YYYY-MM-DD date party hourly reward was claimed" },
+        "lastPkRewardClaimDate": { "type": "string", "description": "YYYY-MM-DD date PK mission reward was claimed" },
+        "todayTaskCoins": { "type": "integer", "description": "Task reward coins claimed today" },
+        "weeklyTaskCoins": { "type": "integer", "description": "Task reward coins claimed in the current week" },
+        "monthlyLiveMinutes": { "type": "integer", "description": "Total live minutes accumulated in current 30-day milestone cycle" },
+        "activeLiveMonthsCompleted": { "type": "integer", "description": "Number of active live months completed toward referral bonus" },
+        "referredByUserId": { "type": "string", "description": "UID of referrer user" },
+        "referredByStarId": { "type": "string", "description": "Star ID of referrer user" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp" }
+      },
+      "required": ["userId", "starId", "displayName", "online", "accountStatus", "role", "coins", "diamonds", "followersCount", "followingCount", "totalGiftsSent", "totalGiftsReceived", "preferredLanguage", "darkModeEnabled", "createdAt", "updatedAt"]
+    },
+    "UserPrivateInfo": {
+      "title": "UserPrivateInfo",
+      "description": "Private PII and payout details isolated per user.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "email": { "type": "string" },
+        "payoutMethod": { "type": "string", "description": "JazzCash, EasyPaisa, Bank Account, or PayPal" },
+        "payoutAccount": { "type": "string", "description": "Mobile wallet number, IBAN, or bank account number" },
+        "payoutAccountTitle": { "type": "string", "description": "Account holder full name" },
+        "bankName": { "type": "string", "description": "Bank name when payoutMethod is Bank Account" },
+        "verifiedPhoneNumber": { "type": "string", "description": "Optional contact phone number" },
+        "payoutVerified": { "type": "boolean", "description": "True when payout account details are saved" },
+        "payoutVerifiedAt": { "type": "string", "format": "date-time" },
+        "jazzCashNumber": { "type": "string", "description": "Dedicated JazzCash mobile wallet number" },
+        "jazzCashName": { "type": "string", "description": "Dedicated JazzCash account holder name" },
+        "easyPaisaNumber": { "type": "string", "description": "Dedicated EasyPaisa mobile wallet number" },
+        "easyPaisaName": { "type": "string", "description": "Dedicated EasyPaisa account holder name" },
+        "bankAccountNumber": { "type": "string", "description": "Dedicated bank account number or IBAN" },
+        "bankAccountName": { "type": "string", "description": "Dedicated bank account holder name" },
+        "binanceUsdtAddress": { "type": "string", "description": "Dedicated Binance USDT address or Pay ID" },
+        "binanceUsdtName": { "type": "string", "description": "Dedicated Binance USDT account holder name" },
+        "binanceUsdtNetwork": { "type": "string", "description": "Dedicated Binance USDT network (TRC20/BEP20/Pay ID)" },
+        "faceVerificationUri": { "type": "string", "description": "Private captured face verification selfie URI" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "updatedAt"]
+    },
+    "LiveRoom": {
+      "title": "LiveRoom",
+      "description": "Real-time live streaming room with moderation lists and viewer counters.",
+      "type": "object",
+      "properties": {
+        "hostId": { "type": "string" },
+        "hostName": { "type": "string" },
+        "hostStarId": { "type": "string" },
+        "hostAvatarUrl": { "type": "string" },
+        "hostCoverPhotoUrl": { "type": "string" },
+        "title": { "type": "string" },
+        "category": { "type": "string" },
+        "coverKey": { "type": "string" },
+        "roomType": { "type": "string", "enum": ["LIVE", "PARTY_VIDEO", "PARTY_VOICE"] },
+        "status": { "type": "string", "enum": ["LIVE", "ENDED"] },
+        "viewerCount": { "type": "integer" },
+        "totalDiamondsEarned": { "type": "integer" },
+        "maxGuestSeats": { "type": "integer" },
+        "crownSeatCount": { "type": "integer" },
+        "mutedUserIds": { "type": "array" },
+        "blockedUserIds": { "type": "array" },
+        "moderatorIds": { "type": "array" },
+        "pkActive": { "type": "boolean" },
+        "pkMode": { "type": "string", "enum": ["", "VIDEO", "AUDIO"] },
+        "pkOpponentId": { "type": "string" },
+        "pkOpponentName": { "type": "string" },
+        "pkOpponentAvatarUrl": { "type": "string" },
+        "pkOpponentRoomId": { "type": "string" },
+        "pkLabel": { "type": "string" },
+        "pkLeftScore": { "type": "integer" },
+        "pkRightScore": { "type": "integer" },
+        "pkLeftLikes": { "type": "integer" },
+        "pkLeftDislikes": { "type": "integer" },
+        "pkRightLikes": { "type": "integer" },
+        "pkRightDislikes": { "type": "integer" },
+        "pkUserReactions": { "type": "object", "description": "Map of uid_SIDE -> LIKE or DISLIKE during active PK" },
+        "pkEndsAtMillis": { "type": "integer" },
+        "hostMicMuted": { "type": "boolean" },
+        "roomLocked": { "type": "boolean" },
+        "roomPassword": { "type": "string" },
+        "privateTwoUserOnly": { "type": "boolean" },
+        "unlockedUserIds": { "type": "array" },
+        "startedAt": { "type": "string", "format": "date-time" },
+        "endedAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["hostId", "hostName", "hostStarId", "title", "category", "coverKey", "status", "viewerCount", "totalDiamondsEarned", "maxGuestSeats", "mutedUserIds", "blockedUserIds", "moderatorIds", "startedAt", "updatedAt"]
+    },
+    "LiveMessage": {
+      "title": "LiveMessage",
+      "description": "Real-time live room chat message or gift event.",
+      "type": "object",
+      "properties": {
+        "roomId": { "type": "string" },
+        "senderId": { "type": "string" },
+        "senderName": { "type": "string" },
+        "senderStarId": { "type": "string" },
+        "senderAvatarUrl": { "type": "string" },
+        "text": { "type": "string" },
+        "messageType": { "type": "string", "enum": ["CHAT", "GIFT", "SYSTEM"] },
+        "giftId": { "type": "string" },
+        "giftName": { "type": "string" },
+        "giftCoins": { "type": "integer" },
+        "pkSide": { "type": "string", "enum": ["", "LEFT", "RIGHT"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["roomId", "senderId", "senderName", "text", "messageType", "giftCoins", "createdAt"]
+    },
+    "GuestSeat": {
+      "title": "GuestSeat",
+      "description": "Multi-guest co-host seat inside a live room.",
+      "type": "object",
+      "properties": {
+        "roomId": { "type": "string" },
+        "seatIndex": { "type": "integer" },
+        "guestId": { "type": "string" },
+        "guestName": { "type": "string" },
+        "guestAvatarUrl": { "type": "string" },
+        "seatStatus": { "type": "string", "enum": ["OPEN", "INVITED", "OCCUPIED", "LOCKED"] },
+        "micMuted": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["roomId", "seatIndex", "guestId", "guestName", "seatStatus", "micMuted", "updatedAt"]
+    },
+    "LiveAudioCall": {
+      "title": "LiveAudioCall",
+      "description": "Multi-user live audio call request and conference state inside a live room.",
+      "type": "object",
+      "properties": {
+        "roomId": { "type": "string" },
+        "callerId": { "type": "string" },
+        "callerName": { "type": "string" },
+        "callerStarId": { "type": "string" },
+        "callerAvatarUrl": { "type": "string" },
+        "callStatus": { "type": "string", "enum": ["RINGING", "ON_AIR", "HOLD", "ENDED"] },
+        "micMuted": { "type": "boolean" },
+        "hostEnabled": { "type": "boolean" },
+        "requestedAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["roomId", "callerId", "callerName", "callStatus", "micMuted", "hostEnabled", "requestedAt", "updatedAt"]
+    },
+    "VirtualGift": {
+      "title": "VirtualGift",
+      "description": "Virtual gift catalog item managed by Super Admin.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string" },
+        "category": { "type": "string" },
+        "coinPrice": { "type": "integer" },
+        "diamondValue": { "type": "integer" },
+        "iconKey": { "type": "string" },
+        "active": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "category", "coinPrice", "diamondValue", "iconKey", "active", "createdAt", "updatedAt"]
+    },
+    "RechargePackage": {
+      "title": "RechargePackage",
+      "description": "Coin recharge package managed by Super Admin.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string" },
+        "coins": { "type": "integer" },
+        "bonusCoins": { "type": "integer" },
+        "priceUsd": { "type": "number" },
+        "badge": { "type": "string" },
+        "active": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "coins", "bonusCoins", "priceUsd", "active", "createdAt", "updatedAt"]
+    },
+    "WalletTransaction": {
+      "title": "WalletTransaction",
+      "description": "Immutable wallet ledger entry for coin recharges, gifts, and earnings.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "counterpartyId": { "type": "string" },
+        "roomId": { "type": "string" },
+        "type": { "type": "string", "enum": ["RECHARGE", "GIFT_SENT", "GIFT_RECEIVED", "AGENCY_COMMISSION", "ADMIN_ADJUST", "GAME_PLAY", "REWARD_CLAIM", "REFERRAL_BONUS"] },
+        "coinsDelta": { "type": "integer" },
+        "diamondsDelta": { "type": "integer" },
+        "amountUsd": { "type": "number" },
+        "description": { "type": "string" },
+        "status": { "type": "string", "enum": ["COMPLETED", "FLAGGED"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "type", "coinsDelta", "diamondsDelta", "amountUsd", "description", "status", "createdAt"]
+    },
+    "WithdrawalRequest": {
+      "title": "WithdrawalRequest",
+      "description": "Host or agency withdrawal payout request.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "userName": { "type": "string" },
+        "diamondsAmount": { "type": "integer" },
+        "payoutUsd": { "type": "number" },
+        "payoutMethod": { "type": "string" },
+        "payoutAccount": { "type": "string" },
+        "status": { "type": "string", "enum": ["PENDING", "APPROVED", "REJECTED"] },
+        "adminNote": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "userName", "diamondsAmount", "payoutUsd", "payoutMethod", "payoutAccount", "status", "createdAt", "updatedAt"]
+    },
+    "DepositRequest": {
+      "title": "DepositRequest",
+      "description": "Manual coin deposit submission with JazzCash, EasyPaisa, or Bank Account, CID/TID, phone number, and payment screenshot.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "userName": { "type": "string" },
+        "userStarId": { "type": "string" },
+        "packageId": { "type": "string" },
+        "packageTitle": { "type": "string" },
+        "coins": { "type": "integer" },
+        "bonusCoins": { "type": "integer" },
+        "priceUsd": { "type": "number" },
+        "amountInr": { "type": "integer" },
+        "paymentMethod": { "type": "string", "enum": ["JazzCash", "EasyPaisa", "Bank Account", "Binance USDT"] },
+        "receiverName": { "type": "string" },
+        "receiverAccount": { "type": "string" },
+        "cidNumber": { "type": "string" },
+        "senderPhone": { "type": "string" },
+        "screenshotUrl": { "type": "string" },
+        "status": { "type": "string", "enum": ["PENDING", "APPROVED", "REJECTED"] },
+        "adminNote": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "userName", "packageId", "packageTitle", "coins", "bonusCoins", "priceUsd", "amountInr", "paymentMethod", "receiverName", "receiverAccount", "cidNumber", "senderPhone", "screenshotUrl", "status", "createdAt", "updatedAt"]
+    },
+    "Agency": {
+      "title": "Agency",
+      "description": "Talent agency managing hosts and commissions.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string" },
+        "ownerName": { "type": "string" },
+        "name": { "type": "string" },
+        "description": { "type": "string" },
+        "inviteCode": { "type": "string" },
+        "commissionRatePercent": { "type": "integer" },
+        "totalEarningsDiamonds": { "type": "integer" },
+        "hostCount": { "type": "integer" },
+        "status": { "type": "string", "enum": ["ACTIVE", "SUSPENDED"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "ownerName", "name", "inviteCode", "commissionRatePercent", "totalEarningsDiamonds", "hostCount", "status", "createdAt", "updatedAt"]
+    },
+    "AgencyInvitation": {
+      "title": "AgencyInvitation",
+      "description": "Invitation sent by an agency owner to a host.",
+      "type": "object",
+      "properties": {
+        "agencyId": { "type": "string" },
+        "agencyName": { "type": "string" },
+        "ownerId": { "type": "string" },
+        "targetUserId": { "type": "string" },
+        "targetUserName": { "type": "string" },
+        "status": { "type": "string", "enum": ["PENDING", "ACCEPTED", "DECLINED"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["agencyId", "agencyName", "ownerId", "targetUserId", "targetUserName", "status", "createdAt", "updatedAt"]
+    },
+    "FollowRelation": {
+      "title": "FollowRelation",
+      "description": "Follow edge between two Live Star users.",
+      "type": "object",
+      "properties": {
+        "followerId": { "type": "string" },
+        "followerName": { "type": "string" },
+        "targetId": { "type": "string" },
+        "targetName": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["followerId", "followerName", "targetId", "targetName", "createdAt"]
+    },
+    "AppNotification": {
+      "title": "AppNotification",
+      "description": "User or global admin notification.",
+      "type": "object",
+      "properties": {
+        "recipientId": { "type": "string" },
+        "title": { "type": "string" },
+        "body": { "type": "string" },
+        "category": { "type": "string" },
+        "read": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["recipientId", "title", "body", "category", "read", "createdAt"]
+    },
+    "DirectConversation": {
+      "title": "DirectConversation",
+      "description": "1-on-1 direct message inbox conversation metadata between two Live Star users.",
+      "type": "object",
+      "properties": {
+        "participantIds": { "type": "array" },
+        "participantNames": { "type": "object" },
+        "participantAvatars": { "type": "object" },
+        "lastMessage": { "type": "string" },
+        "lastSenderId": { "type": "string" },
+        "unreadByUser": { "type": "object" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["participantIds", "lastMessage", "lastSenderId", "createdAt", "updatedAt"]
+    },
+    "DirectMessage": {
+      "title": "DirectMessage",
+      "description": "Individual direct chat message inside a 1-on-1 conversation.",
+      "type": "object",
+      "properties": {
+        "conversationId": { "type": "string" },
+        "participantIds": { "type": "array" },
+        "senderId": { "type": "string" },
+        "senderName": { "type": "string" },
+        "recipientId": { "type": "string" },
+        "text": { "type": "string" },
+        "messageType": { "type": "string", "enum": ["TEXT", "STICKER"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["conversationId", "participantIds", "senderId", "senderName", "recipientId", "text", "messageType", "createdAt"]
+    },
+    "PromoBanner": {
+      "title": "PromoBanner",
+      "description": "Featured promotional banner managed by Super Admin.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string" },
+        "subtitle": { "type": "string" },
+        "actionRoute": { "type": "string" },
+        "imageKey": { "type": "string" },
+        "active": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "subtitle", "actionRoute", "imageKey", "active", "createdAt", "updatedAt"]
+    },
+    "ReportTicket": {
+      "title": "ReportTicket",
+      "description": "Moderation report, complaint, or customer support ticket.",
+      "type": "object",
+      "properties": {
+        "reporterId": { "type": "string" },
+        "reporterName": { "type": "string" },
+        "targetId": { "type": "string" },
+        "targetType": { "type": "string", "enum": ["USER", "ROOM", "SUPPORT"] },
+        "reason": { "type": "string" },
+        "details": { "type": "string" },
+        "status": { "type": "string", "enum": ["OPEN", "RESOLVED", "DISMISSED"] },
+        "adminReply": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["reporterId", "reporterName", "targetId", "targetType", "reason", "details", "status", "createdAt", "updatedAt"]
+    },
+    "PlatformSettings": {
+      "title": "PlatformSettings",
+      "description": "Global platform configuration, commissions, and payment gateway settings.",
+      "type": "object",
+      "properties": {
+        "defaultAgencyCommissionPercent": { "type": "integer" },
+        "platformFeePercent": { "type": "integer" },
+        "minWithdrawalDiamonds": { "type": "integer" },
+        "maxWithdrawalDiamonds": { "type": "integer" },
+        "usdToInrRate": { "type": "integer" },
+        "withdrawalFeeUsd": { "type": "number" },
+        "paymentGatewayLabel": { "type": "string" },
+        "paymentGatewayEnabled": { "type": "boolean" },
+        "maintenanceMode": { "type": "boolean" },
+        "welcomeCoins": { "type": "integer" },
+        "depositHolderName": { "type": "string" },
+        "depositJazzCashNumber": { "type": "string" },
+        "depositEasyPaisaNumber": { "type": "string" },
+        "depositBankAccountNumber": { "type": "string" },
+        "depositBankName": { "type": "string" },
+        "depositBinanceUsdtAddress": { "type": "string" },
+        "depositBinanceUsdtNetwork": { "type": "string" },
+        "liveHourlyRewardCoins": { "type": "integer", "description": "Coins rewarded when completing 1 hour Live Room mission" },
+        "partyHourlyRewardCoins": { "type": "integer", "description": "Coins rewarded when completing 1 hour Party Room mission" },
+        "pkMissionRewardCoins": { "type": "integer", "description": "Coins rewarded for completing daily PK mission" },
+        "rewardRequiredMinutes": { "type": "integer", "description": "Required live or party minutes for daily reward (default 60)" },
+        "rewardsEnabled": { "type": "boolean", "description": "Enable/disable host reward center" },
+        "rewardBannerTitle": { "type": "string", "description": "Admin-editable promo banner headline in Reward screen" },
+        "rewardBannerSubtitle": { "type": "string", "description": "Admin-editable promo banner subtitle in Reward screen" },
+        "referralBonusUsd": { "type": "number", "description": "USD bonus for qualifying 1-2 month active live referral (default 25)" },
+        "referralRequiredMonths": { "type": "integer", "description": "Months of continuous live streaming required (1 or 2)" },
+        "referralMinLiveHoursPerMonth": { "type": "integer", "description": "Minimum live hours per month for referral qualification" },
+        "gamesEnabled": { "type": "boolean", "description": "Global switch enabling the 5 Coins Game Arena" },
+        "gamesMinStakeCoins": { "type": "integer", "description": "Minimum allowed coin bet stake in games" },
+        "gamesMaxStakeCoins": { "type": "integer", "description": "Maximum allowed coin bet stake in games" },
+        "agenciesEnabled": { "type": "boolean", "description": "Global switch allowing agency creation and management" },
+        "referralsEnabled": { "type": "boolean", "description": "Global switch enabling the $25 invite referral program" },
+        "maintenanceMessage": { "type": "string", "description": "Custom maintenance notice shown to non-admin users" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["defaultAgencyCommissionPercent", "platformFeePercent", "minWithdrawalDiamonds", "paymentGatewayLabel", "paymentGatewayEnabled", "maintenanceMode", "welcomeCoins", "updatedAt"]
+    },
+    "AdminRecord": {
+      "title": "AdminRecord",
+      "description": "Role-based admin entry.",
+      "type": "object",
+      "properties": {
+        "adminUid": { "type": "string" },
+        "displayName": { "type": "string" },
+        "adminRole": { "type": "string", "enum": ["SUPER_ADMIN", "MODERATOR", "FINANCE"] },
+        "permissions": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["adminUid", "displayName", "adminRole", "permissions", "createdAt"]
+    },
+    "AdminActivityLog": {
+      "title": "AdminActivityLog",
+      "description": "Audit log of administrative actions.",
+      "type": "object",
+      "properties": {
+        "adminId": { "type": "string" },
+        "adminName": { "type": "string" },
+        "action": { "type": "string" },
+        "targetPath": { "type": "string" },
+        "details": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["adminId", "adminName", "action", "targetPath", "details", "createdAt"]
+    },
+    "ReferralRecord": {
+      "title": "ReferralRecord",
+      "description": "$25 invite referral link tracking over 1-2 active live months.",
+      "type": "object",
+      "properties": {
+        "referrerId": { "type": "string" },
+        "referrerName": { "type": "string" },
+        "referrerStarId": { "type": "string" },
+        "referredUserId": { "type": "string" },
+        "referredUserName": { "type": "string" },
+        "referredUserStarId": { "type": "string" },
+        "rewardUsd": { "type": "number" },
+        "requiredMonths": { "type": "integer" },
+        "minMonthlyLiveHours": { "type": "integer" },
+        "completedMonths": { "type": "integer" },
+        "currentMonthLiveMinutes": { "type": "integer" },
+        "status": { "type": "string", "enum": ["TRACKING", "ELIGIBLE", "PAID", "REJECTED"] },
+        "adminNote": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["referrerId", "referrerName", "referrerStarId", "referredUserId", "referredUserName", "referredUserStarId", "rewardUsd", "requiredMonths", "minMonthlyLiveHours", "completedMonths", "currentMonthLiveMinutes", "status", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": "UserProfile",
+      "description": "Public creator profiles, balances, and social counts."
+    },
+    "/users/{userId}/private/{docId}": {
+      "schema": "UserPrivateInfo",
+      "description": "Private PII and payout configuration isolated per user."
+    },
+    "/live_rooms/{roomId}": {
+      "schema": "LiveRoom",
+      "description": "Live streaming rooms."
+    },
+    "/live_rooms/{roomId}/messages/{messageId}": {
+      "schema": "LiveMessage",
+      "description": "Real-time room chat and gift events."
+    },
+    "/live_rooms/{roomId}/seats/{seatId}": {
+      "schema": "GuestSeat",
+      "description": "Multi-guest co-host seats."
+    },
+    "/live_rooms/{roomId}/audio_calls/{callId}": {
+      "schema": "LiveAudioCall",
+      "description": "Multi-user live audio call requests and active conference participants."
+    },
+    "/gifts/{giftId}": {
+      "schema": "VirtualGift",
+      "description": "Virtual gift catalog."
+    },
+    "/recharge_packages/{packageId}": {
+      "schema": "RechargePackage",
+      "description": "Coin recharge packages."
+    },
+    "/transactions/{transactionId}": {
+      "schema": "WalletTransaction",
+      "description": "Wallet and earnings transaction ledger."
+    },
+    "/withdrawals/{withdrawalId}": {
+      "schema": "WithdrawalRequest",
+      "description": "Host and agency payout withdrawal requests."
+    },
+    "/deposits/{depositId}": {
+      "schema": "DepositRequest",
+      "description": "Manual coin deposit requests submitted with JazzCash, EasyPaisa, or Bank Account proof."
+    },
+    "/agencies/{agencyId}": {
+      "schema": "Agency",
+      "description": "Talent agencies."
+    },
+    "/agency_invitations/{invitationId}": {
+      "schema": "AgencyInvitation",
+      "description": "Agency host invitations."
+    },
+    "/follows/{followId}": {
+      "schema": "FollowRelation",
+      "description": "Social follow edges."
+    },
+    "/notifications/{notificationId}": {
+      "schema": "AppNotification",
+      "description": "Targeted and global notifications."
+    },
+    "/direct_conversations/{conversationId}": {
+      "schema": "DirectConversation",
+      "description": "1-on-1 inbox conversations."
+    },
+    "/direct_conversations/{conversationId}/messages/{messageId}": {
+      "schema": "DirectMessage",
+      "description": "1-on-1 direct chat messages."
+    },
+    "/banners/{bannerId}": {
+      "schema": "PromoBanner",
+      "description": "Promotional home banners."
+    },
+    "/reports/{reportId}": {
+      "schema": "ReportTicket",
+      "description": "Moderation reports and customer support tickets."
+    },
+    "/platform_settings/{docId}": {
+      "schema": "PlatformSettings",
+      "description": "Global platform configuration."
+    },
+    "/admins/{adminUid}": {
+      "schema": "AdminRecord",
+      "description": "Admin roles and permissions."
+    },
+    "/admin_logs/{logId}": {
+      "schema": "AdminActivityLog",
+      "description": "Admin activity audit logs."
+    },
+    "/referrals/{referralId}": {
+      "schema": "ReferralRecord",
+      "description": "$25 referral tracking records requiring 1-2 months of live activity."
+    }
+  }
+}
