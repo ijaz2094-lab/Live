@@ -101,6 +101,7 @@ import com.example.ui.screens.LiveRoomScreen
 import com.example.ui.screens.MessageInboxScreen
 import com.example.ui.screens.ProfileSettingsScreen
 import com.example.ui.screens.RewardCenterScreen
+import com.example.ui.screens.ShopScreen
 import com.example.ui.screens.SocialHubScreen
 import com.example.ui.screens.WalletScreen
 import com.example.ui.theme.CoralPulse
@@ -123,6 +124,7 @@ const val ROUTE_AGENCY = "agency"
 const val ROUTE_PROFILE = "profile"
 const val ROUTE_GAMES = "games"
 const val ROUTE_REWARDS = "rewards"
+const val ROUTE_SHOP = "shop"
 const val ROUTE_DIRECT_CHAT = "direct_chat/{peerId}"
 const val ROUTE_LIVE_ROOM = "live_room/{roomId}"
 const val ROUTE_GO_LIVE_PARTY = "go_live_party"
@@ -230,6 +232,10 @@ private fun AuthenticatedLiveStarShell(currentUserId: String) {
     val activeCameraRoom by discoveryVm.activeCameraRoom.collectAsStateWithLifecycle()
     val isCameraStreamBusy by discoveryVm.isCameraStreamBusy.collectAsStateWithLifecycle()
     val isRefreshingFeed by discoveryVm.isRefreshingFeed.collectAsStateWithLifecycle()
+    val catalogGifts by discoveryVm.gifts.collectAsStateWithLifecycle()
+    val myLuckyPlays by remember(currentUserId) {
+        discoveryVm.observeLuckyPlays(currentUserId)
+    }.collectAsStateWithLifecycle(initialValue = emptyList())
     val discoveryMsg by discoveryVm.actionMessage.collectAsStateWithLifecycle()
 
     val packages by walletAgencyVm.packages.collectAsStateWithLifecycle()
@@ -516,6 +522,9 @@ private fun AuthenticatedLiveStarShell(currentUserId: String) {
                                         rewardsInitialSection = section
                                         navController.navigate(ROUTE_REWARDS)
                                     },
+                                    onOpenShop = {
+                                        navController.navigate(ROUTE_SHOP)
+                                    },
                                     onOpenNotifications = {
                                         navController.navigate(ROUTE_MESSAGE) {
                                             popUpTo(ROUTE_DISCOVER) { saveState = true }
@@ -590,11 +599,33 @@ private fun AuthenticatedLiveStarShell(currentUserId: String) {
                                     peer = peerUser,
                                     peerLiveRoom = peerLiveRoom,
                                     messages = directMessages,
+                                    gifts = catalogGifts,
+                                    luckyPlays = myLuckyPlays,
+                                    platformSettings = platformSettings,
                                     onSendMessage = { text, type ->
                                         discoveryVm.sendDirectMessage(profile, peerUser, text, type)
                                     },
+                                    onSendDirectGift = { gift, qty, useFromBag ->
+                                        discoveryVm.sendDirectChatGift(
+                                            sender = profile,
+                                            recipient = peerUser,
+                                            gift = gift,
+                                            quantity = qty,
+                                            settings = platformSettings,
+                                            useFromBag = useFromBag
+                                        )
+                                    },
                                     onMarkRead = { discoveryVm.markConversationRead(peerId) },
                                     onWatchLive = { roomId -> navController.navigate("live_room/$roomId") },
+                                    onOpenWallet = {
+                                        walletInitialTab = 0
+                                        navController.navigate(ROUTE_WALLET) {
+                                            popUpTo(ROUTE_DISCOVER) { saveState = true }
+                                            launchSingleTop = true
+                                            restoreState = true
+                                        }
+                                    },
+                                    onOpenShop = { navController.navigate(ROUTE_SHOP) },
                                     onBack = { navController.popBackStack() }
                                 )
                             }
@@ -719,6 +750,7 @@ private fun AuthenticatedLiveStarShell(currentUserId: String) {
                                         navController.navigate(ROUTE_REWARDS)
                                     },
                                     onOpenGames = { navController.navigate(ROUTE_GAMES) },
+                                    onOpenShop = { navController.navigate(ROUTE_SHOP) },
                                     onOpenRoom = { roomId -> navController.navigate("live_room/$roomId") },
                                     onOpenAdminPanel = { navController.navigate(ROUTE_ADMIN) },
                                     onSignOut = {
@@ -758,6 +790,11 @@ private fun AuthenticatedLiveStarShell(currentUserId: String) {
                                 val audioCalls by roomVm.audioCalls.collectAsStateWithLifecycle()
                                 val gifts by roomVm.gifts.collectAsStateWithLifecycle()
                                 val activeGiftBurst by roomVm.activeGiftBurst.collectAsStateWithLifecycle()
+                                val activeEntryBanner by roomVm.activeEntryBanner.collectAsStateWithLifecycle()
+                                val latestLuckyResult by roomVm.latestLuckyResult.collectAsStateWithLifecycle()
+                                val luckyPlays by remember(currentUserId) {
+                                    roomVm.observeLuckyPlays(currentUserId)
+                                }.collectAsStateWithLifecycle(initialValue = emptyList())
                                 val pkHistory by roomVm.pkHistory.collectAsStateWithLifecycle()
                                 val roomMsg by roomVm.actionMessage.collectAsStateWithLifecycle()
                                 val currentRoomObj = (roomState as? UiState.Success)?.data
@@ -771,6 +808,10 @@ private fun AuthenticatedLiveStarShell(currentUserId: String) {
                                     audioCalls = audioCalls,
                                     gifts = gifts,
                                     activeGiftBurst = activeGiftBurst,
+                                    activeEntryBanner = activeEntryBanner,
+                                    luckyPlays = luckyPlays,
+                                    latestLuckyResult = latestLuckyResult,
+                                    platformSettings = platformSettings,
                                     currentUser = profile,
                                     activeUsers = activeUsers,
                                     liveRooms = (liveRoomsState as? UiState.Success)?.data.orEmpty(),
@@ -791,14 +832,32 @@ private fun AuthenticatedLiveStarShell(currentUserId: String) {
                                     actionMessage = roomMsg,
                                     onClearMessage = roomVm::clearMessage,
                                     onClearGiftBurst = roomVm::clearGiftBurst,
+                                    onClearEntryBanner = roomVm::clearEntryBanner,
+                                    onClearLuckyResult = roomVm::clearLuckyResult,
                                     onEnterRoom = roomVm::onEnterRoom,
+                                    onAnnounceEquippedRide = roomVm::maybeAnnounceEquippedRide,
                                     onLeaveRoom = roomVm::onLeaveRoom,
                                     onRecordHostStreamMinute = roomVm::recordHostStreamMinute,
                                     onEndRoom = {
                                         roomVm.endLiveRoom {}
                                     },
                                     onSendMessage = { text -> roomVm.sendMessage(profile, text) },
-                                    onSendGift = { r, g, pkSide -> roomVm.sendGift(r, g, profile, pkSide) },
+                                    onSendGift = { r, g, pkSide, qty, recipientId, recipientName, useFromBag ->
+                                        roomVm.sendGift(
+                                            room = r,
+                                            gift = g,
+                                            sender = profile,
+                                            pkSide = pkSide,
+                                            quantity = qty,
+                                            settings = platformSettings,
+                                            recipientId = recipientId,
+                                            recipientName = recipientName,
+                                            useFromBag = useFromBag
+                                        )
+                                    },
+                                    onClaimDailyLuckyTask = {
+                                        roomVm.claimDailyLuckyTaskReward(platformSettings)
+                                    },
                                     onStartPk = roomVm::startPkBattle,
                                     onEndPk = roomVm::endPkBattle,
                                     onReactPkSide = roomVm::reactToPkSide,
@@ -829,6 +888,7 @@ private fun AuthenticatedLiveStarShell(currentUserId: String) {
                                     followingIds = followingList.map { it.targetId }.toSet(),
                                     onOpenDirectChat = { peerId -> navController.navigate("direct_chat/$peerId") },
                                     onOpenRoom = { targetRoomId -> navController.navigate("live_room/$targetRoomId") },
+                                    onOpenShop = { navController.navigate(ROUTE_SHOP) },
                                     onGoToWallet = { navController.navigate(ROUTE_WALLET) },
                                     onBack = { navController.popBackStack() }
                                 )
@@ -988,6 +1048,40 @@ private fun AuthenticatedLiveStarShell(currentUserId: String) {
                                         navController.navigate(
                                             if (isAllowed) ROUTE_GO_LIVE_PARTY else ROUTE_HOST_VERIFICATION
                                         )
+                                    },
+                                    onBack = { navController.popBackStack() }
+                                )
+                            }
+
+                            composable(ROUTE_SHOP) {
+                                ShopScreen(
+                                    currentUser = profile,
+                                    activeUsers = activeUsers,
+                                    liveRooms = (liveRoomsState as? UiState.Success)?.data.orEmpty(),
+                                    platformSettings = platformSettings,
+                                    onBuyOrGiftItem = { item, targetRecipient, equipImmediately ->
+                                        walletAgencyVm.purchaseShopItem(
+                                            currentUser = profile,
+                                            item = item,
+                                            targetRecipient = targetRecipient,
+                                            equipImmediately = equipImmediately,
+                                            settings = platformSettings
+                                        )
+                                    },
+                                    onEquipItem = { item, unequip ->
+                                        walletAgencyVm.equipShopItem(
+                                            currentUser = profile,
+                                            item = item,
+                                            unequip = unequip
+                                        )
+                                    },
+                                    onOpenWallet = {
+                                        walletInitialTab = 0
+                                        navController.navigate(ROUTE_WALLET) {
+                                            popUpTo(ROUTE_DISCOVER) { saveState = true }
+                                            launchSingleTop = true
+                                            restoreState = true
+                                        }
                                     },
                                     onBack = { navController.popBackStack() }
                                 )

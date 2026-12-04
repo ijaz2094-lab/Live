@@ -30,6 +30,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.CallEnd
 import androidx.compose.material.icons.filled.Cameraswitch
 import androidx.compose.material.icons.filled.CardGiftcard
@@ -52,6 +53,7 @@ import androidx.compose.material.icons.filled.Call
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.filled.Storefront
 import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
@@ -92,6 +94,7 @@ import com.example.data.model.GuestSeat
 import com.example.data.model.LiveAudioCall
 import com.example.data.model.LiveMessage
 import com.example.data.model.LiveRoom
+import com.example.data.model.PlatformSettings
 import com.example.data.model.UserProfile
 import com.example.data.model.resolvedCrownSeats
 import com.example.ui.components.LocalIsInPipMode
@@ -126,6 +129,8 @@ fun PartyRoomContent(
     localMicLevel: Float = 0f,
     isFollowingHost: Boolean = false,
     pipEnabled: Boolean = true,
+    platformSettings: PlatformSettings = PlatformSettings(),
+    activeUsers: List<UserProfile> = emptyList(),
     activeGiftBurst: LiveMessage?,
     onEnterPip: () -> Unit = {},
     onToggleFollowHost: () -> Unit = {},
@@ -134,6 +139,11 @@ fun PartyRoomContent(
     onToggleHostMic: () -> Unit,
     onSendMessage: (String) -> Unit,
     onOpenGifts: () -> Unit,
+    onOpenLuckyPlay: () -> Unit = onOpenGifts,
+    onGiftUser: (userId: String, displayName: String, avatarUrl: String) -> Unit = { _, _, _ -> },
+    onOpenShop: () -> Unit = {},
+    onOpenGiftGallery: () -> Unit = {},
+    onOpenLuckyTasks: () -> Unit = {},
     onQuickBoostPkSide: (String) -> Unit = {},
     leftPkSenders: List<PkGiftSenderSummary> = emptyList(),
     rightPkSenders: List<PkGiftSenderSummary> = emptyList(),
@@ -160,6 +170,13 @@ fun PartyRoomContent(
     onEndOrLeaveRoom: () -> Unit,
     cameraPreviewContent: @Composable (Modifier) -> Unit
 ) {
+    val hostFrameId = remember(activeUsers, room.hostId, currentUser.userId, currentUser.equippedFrameId) {
+        if (room.hostId == currentUser.userId) {
+            currentUser.equippedFrameId
+        } else {
+            activeUsers.firstOrNull { it.userId == room.hostId }?.equippedFrameId ?: ""
+        }
+    }
     val mySeat = seats.firstOrNull { it.guestId == currentUser.userId && it.seatStatus == "OCCUPIED" }
     val joinableSeat = seats.firstOrNull {
         it.seatStatus == "INVITED" && it.guestId == currentUser.userId
@@ -258,7 +275,8 @@ fun PartyRoomContent(
                             avatarUrl = room.hostAvatarUrl,
                             displayName = room.hostName,
                             size = 32.dp,
-                            online = true
+                            online = true,
+                            frameId = hostFrameId
                         )
                         Spacer(modifier = Modifier.width(6.dp))
                         Column(
@@ -432,145 +450,16 @@ fun PartyRoomContent(
 
             Spacer(modifier = Modifier.height(6.dp))
 
-            // 2. GIFT MARQUEE TICKER (Live Star themed)
-            if (latestGift != null && !isInPipMode) {
-                Surface(
-                    shape = RoundedCornerShape(50),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(bottom = 6.dp)
-                        .border(1.dp, StarGold.copy(alpha = 0.5f), RoundedCornerShape(50))
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier
-                            .background(
-                                Brush.horizontalGradient(
-                                    listOf(
-                                        Color(0xFF471A75),
-                                        Color(0xFFB52B65),
-                                        Color(0xFFDA723C)
-                                    )
-                                )
-                            )
-                            .padding(horizontal = 12.dp, vertical = 5.dp)
-                    ) {
-                        Icon(Icons.Filled.CardGiftcard, contentDescription = null, tint = StarGold, modifier = Modifier.size(15.dp))
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(
-                            text = "${latestGift.senderName} sent ${latestGift.giftName} (+${latestGift.giftCoins} coins)",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = Color.White,
-                            fontWeight = FontWeight.Bold,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                }
-            }
-
-            // 3. COMPACT STATS WIDGETS ROW (Rate Goal | Wish/Seats | Live Star Fest)
+            // 2. SCREENSHOT GIFT MARQUEE + HOURLY WAGE + GIFT GALLERY (X/12) + LUCKY GIFT TASKS
             if (!isInPipMode) {
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                // Hourly Goal Card
-                Surface(
-                    color = Color(0x661F1638),
-                    shape = RoundedCornerShape(10.dp),
-                    modifier = Modifier.weight(1.1f)
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp)
-                    ) {
-                        Box(contentAlignment = Alignment.Center, modifier = Modifier.size(26.dp)) {
-                            CircularProgressIndicator(
-                                progress = { hourlyProgress },
-                                color = CyanGlow,
-                                trackColor = Color.White.copy(alpha = 0.18f),
-                                strokeWidth = 2.5.dp,
-                                modifier = Modifier.fillMaxSize()
-                            )
-                            Text(
-                                text = "$hourlyPercent%",
-                                style = MaterialTheme.typography.labelSmall,
-                                fontSize = 8.sp,
-                                color = Color.White,
-                                fontWeight = FontWeight.Bold
-                            )
-                        }
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Column {
-                            Text("${room.totalDiamondsEarned} Coins", style = MaterialTheme.typography.labelSmall, color = StarGold, fontWeight = FontWeight.Bold, fontSize = 10.sp)
-                            Text("Goal 3,000 Coins", style = MaterialTheme.typography.labelSmall, color = CoralPulse, fontSize = 9.sp)
-                        }
-                    }
-                }
-
-                // Wish / Seat Counter Card
-                Surface(
-                    color = Color(0x661F1638),
-                    shape = RoundedCornerShape(10.dp),
-                    modifier = Modifier.weight(1f)
-                ) {
-                    Column(
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp)
-                    ) {
-                        Text(
-                            text = "Seats $occupiedCount/${seats.size}",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = Color.White,
-                            fontWeight = FontWeight.SemiBold,
-                            fontSize = 10.sp
-                        )
-                        Text(
-                            text = if (isVoiceParty) "Audio • $crownCount Crown" else "Video • $crownCount Crown",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = StarGold,
-                            fontSize = 9.sp,
-                            fontWeight = FontWeight.Bold,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                }
-
-                // Live Star Fest Card
-                Surface(
-                    shape = RoundedCornerShape(10.dp),
-                    modifier = Modifier
-                        .weight(1f)
-                        .border(1.dp, StarGold.copy(alpha = 0.45f), RoundedCornerShape(10.dp))
-                ) {
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        modifier = Modifier
-                            .background(
-                                Brush.horizontalGradient(listOf(Color(0xFF421C52), Color(0xFF7D4B16)))
-                            )
-                            .padding(horizontal = 6.dp, vertical = 5.dp)
-                    ) {
-                        Text(
-                            text = "Live Star Fest",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = StarGold,
-                            fontWeight = FontWeight.ExtraBold,
-                            fontSize = 10.sp,
-                            maxLines = 1
-                        )
-                        Text(
-                            text = room.category,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = Color.White,
-                            fontSize = 9.sp,
-                            maxLines = 1
-                        )
-                    }
-                }
-            }
+                RoomGiftMarqueeAndTasksStrip(
+                    room = room,
+                    currentUser = currentUser,
+                    latestGift = latestGift,
+                    settings = platformSettings,
+                    onOpenGallery = onOpenGiftGallery,
+                    onOpenLuckyTasks = onOpenLuckyTasks
+                )
             }
 
             Spacer(modifier = Modifier.height(6.dp))
@@ -643,12 +532,15 @@ fun PartyRoomContent(
                         modifier = Modifier.weight(1f)
                     ) {
                         crownSeats.getOrNull(0)?.let { seat ->
+                            val seatFrameId = if (seat.guestId == currentUser.userId) currentUser.equippedFrameId
+                                else activeUsers.firstOrNull { it.userId == seat.guestId }?.equippedFrameId ?: ""
                             PartySeatNode(
                                 seat = seat,
                                 displayNumber = (seat.seatIndex + 2).toInt(),
                                 isCrown = true,
                                 isHostOrMod = isHost || isMod,
                                 isCurrentUser = seat.guestId == currentUser.userId,
+                                frameId = seatFrameId,
                                 onTap = {
                                     handleSeatTap(
                                         seat = seat,
@@ -659,10 +551,18 @@ fun PartyRoomContent(
                                         onJoinSeat = onJoinSeat,
                                         onVacateSeat = onVacateSeat,
                                         onInviteSeat = onInviteSeat,
-                                        onToggleSeatLock = onToggleSeatLock
+                                        onToggleSeatLock = onToggleSeatLock,
+                                        onGiftSeatGuest = { s ->
+                                            onGiftUser(s.guestId, s.guestName, s.guestAvatarUrl)
+                                        }
                                     )
                                 },
-                                onToggleMic = { onToggleSeatMic(seat.id, !seat.micMuted) }
+                                onToggleMic = { onToggleSeatMic(seat.id, !seat.micMuted) },
+                                onGiftSeat = {
+                                    if (seat.guestId.isNotBlank()) {
+                                        onGiftUser(seat.guestId, seat.guestName, seat.guestAvatarUrl)
+                                    }
+                                }
                             )
                         }
                     }
@@ -689,7 +589,8 @@ fun PartyRoomContent(
                                         avatarUrl = room.hostAvatarUrl,
                                         displayName = room.hostName,
                                         size = 72.dp,
-                                        online = true
+                                        online = true,
+                                        frameId = hostFrameId
                                     )
                                 }
                             }
@@ -755,12 +656,15 @@ fun PartyRoomContent(
                         modifier = Modifier.weight(1f)
                     ) {
                         crownSeats.getOrNull(1)?.let { seat ->
+                            val seatFrameId = if (seat.guestId == currentUser.userId) currentUser.equippedFrameId
+                                else activeUsers.firstOrNull { it.userId == seat.guestId }?.equippedFrameId ?: ""
                             PartySeatNode(
                                 seat = seat,
                                 displayNumber = (seat.seatIndex + 2).toInt(),
                                 isCrown = true,
                                 isHostOrMod = isHost || isMod,
                                 isCurrentUser = seat.guestId == currentUser.userId,
+                                frameId = seatFrameId,
                                 onTap = {
                                     handleSeatTap(
                                         seat = seat,
@@ -771,10 +675,18 @@ fun PartyRoomContent(
                                         onJoinSeat = onJoinSeat,
                                         onVacateSeat = onVacateSeat,
                                         onInviteSeat = onInviteSeat,
-                                        onToggleSeatLock = onToggleSeatLock
+                                        onToggleSeatLock = onToggleSeatLock,
+                                        onGiftSeatGuest = { s ->
+                                            onGiftUser(s.guestId, s.guestName, s.guestAvatarUrl)
+                                        }
                                     )
                                 },
-                                onToggleMic = { onToggleSeatMic(seat.id, !seat.micMuted) }
+                                onToggleMic = { onToggleSeatMic(seat.id, !seat.micMuted) },
+                                onGiftSeat = {
+                                    if (seat.guestId.isNotBlank()) {
+                                        onGiftUser(seat.guestId, seat.guestName, seat.guestAvatarUrl)
+                                    }
+                                }
                             )
                         }
                     }
@@ -790,6 +702,8 @@ fun PartyRoomContent(
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         secondCrownRow.forEach { seat ->
+                            val seatFrameId = if (seat.guestId == currentUser.userId) currentUser.equippedFrameId
+                                else activeUsers.firstOrNull { it.userId == seat.guestId }?.equippedFrameId ?: ""
                             Box(
                                 contentAlignment = Alignment.TopCenter,
                                 modifier = Modifier.weight(1f)
@@ -801,6 +715,7 @@ fun PartyRoomContent(
                                     circleSizeOverride = secondRowCircleSize,
                                     isHostOrMod = isHost || isMod,
                                     isCurrentUser = seat.guestId == currentUser.userId,
+                                    frameId = seatFrameId,
                                     onTap = {
                                         handleSeatTap(
                                             seat = seat,
@@ -811,10 +726,18 @@ fun PartyRoomContent(
                                             onJoinSeat = onJoinSeat,
                                             onVacateSeat = onVacateSeat,
                                             onInviteSeat = onInviteSeat,
-                                            onToggleSeatLock = onToggleSeatLock
+                                            onToggleSeatLock = onToggleSeatLock,
+                                            onGiftSeatGuest = { s ->
+                                                onGiftUser(s.guestId, s.guestName, s.guestAvatarUrl)
+                                            }
                                         )
                                     },
-                                    onToggleMic = { onToggleSeatMic(seat.id, !seat.micMuted) }
+                                    onToggleMic = { onToggleSeatMic(seat.id, !seat.micMuted) },
+                                    onGiftSeat = {
+                                        if (seat.guestId.isNotBlank()) {
+                                            onGiftUser(seat.guestId, seat.guestName, seat.guestAvatarUrl)
+                                        }
+                                    }
                                 )
                             }
                         }
@@ -863,6 +786,8 @@ fun PartyRoomContent(
                                 modifier = Modifier.fillMaxWidth()
                             ) {
                                 rowSeats.forEach { seat ->
+                                    val seatFrameId = if (seat.guestId == currentUser.userId) currentUser.equippedFrameId
+                                        else activeUsers.firstOrNull { it.userId == seat.guestId }?.equippedFrameId ?: ""
                                     Box(
                                         contentAlignment = Alignment.TopCenter,
                                         modifier = Modifier.weight(1f)
@@ -874,6 +799,7 @@ fun PartyRoomContent(
                                             circleSizeOverride = compactGuestSize,
                                             isHostOrMod = isHost || isMod,
                                             isCurrentUser = seat.guestId == currentUser.userId,
+                                            frameId = seatFrameId,
                                             onTap = {
                                                 handleSeatTap(
                                                     seat = seat,
@@ -884,10 +810,18 @@ fun PartyRoomContent(
                                                     onJoinSeat = onJoinSeat,
                                                     onVacateSeat = onVacateSeat,
                                                     onInviteSeat = onInviteSeat,
-                                                    onToggleSeatLock = onToggleSeatLock
+                                                    onToggleSeatLock = onToggleSeatLock,
+                                                    onGiftSeatGuest = { s ->
+                                                        onGiftUser(s.guestId, s.guestName, s.guestAvatarUrl)
+                                                    }
                                                 )
                                             },
-                                            onToggleMic = { onToggleSeatMic(seat.id, !seat.micMuted) }
+                                            onToggleMic = { onToggleSeatMic(seat.id, !seat.micMuted) },
+                                            onGiftSeat = {
+                                                if (seat.guestId.isNotBlank()) {
+                                                    onGiftUser(seat.guestId, seat.guestName, seat.guestAvatarUrl)
+                                                }
+                                            }
                                         )
                                     }
                                 }
@@ -998,7 +932,13 @@ fun PartyRoomContent(
                     }
 
                     items(filteredMessages, key = { it.id }) { msg ->
-                        PartyChatRow(msg = msg)
+                        PartyChatRow(
+                            msg = msg,
+                            currentUserId = currentUser.userId,
+                            onGiftSender = { senderId, senderName, senderAvatar ->
+                                onGiftUser(senderId, senderName, senderAvatar)
+                            }
+                        )
                     }
                 }
             }
@@ -1087,164 +1027,224 @@ fun PartyRoomContent(
                     ) {
                         Icon(Icons.AutoMirrored.Filled.Send, contentDescription = "Send", tint = Color.White)
                     }
+
+                    IconButton(
+                        onClick = onOpenLuckyPlay,
+                        modifier = Modifier
+                            .size(44.dp)
+                            .clip(CircleShape)
+                            .background(Brush.linearGradient(listOf(StarGold, ElectricViolet)))
+                            .border(1.dp, Color.White.copy(alpha = 0.35f), CircleShape)
+                            .testTag("composer_lucky_play_button")
+                    ) {
+                        Icon(Icons.Filled.AutoAwesome, contentDescription = "Lucky Play", tint = Color.White, modifier = Modifier.size(19.dp))
+                    }
+
+                    IconButton(
+                        onClick = onOpenGifts,
+                        modifier = Modifier
+                            .size(44.dp)
+                            .clip(CircleShape)
+                            .background(Brush.linearGradient(listOf(Color(0xFFFF4D8D), StarGold)))
+                            .testTag("composer_gifts_button")
+                    ) {
+                        Icon(Icons.Filled.CardGiftcard, contentDescription = "Send Gift", tint = Color.White, modifier = Modifier.size(19.dp))
+                    }
                 }
             }
 
             Spacer(modifier = Modifier.height(6.dp))
 
-            // 6. BOTTOM ACTION DOCK (Chat, Mic, Emoji, Tools, Armchair Seat, Share/Cam, Gift)
+            // 6. BOTTOM ACTION DOCK: Scrollable Secondary Tools (weight 1f) + Pinned Always-Visible Lucky Play & Gift Box!
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Row(
+                LazyRow(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.weight(1f)
                 ) {
-                    // Chat toggle
-                    PartyDockButton(
-                        onClick = { showChatComposer = !showChatComposer },
-                        testTag = "party_chat_toggle_button"
-                    ) {
-                        Icon(Icons.Filled.ChatBubbleOutline, contentDescription = "Chat", tint = Color.White, modifier = Modifier.size(20.dp))
+                    item(key = "dock_chat") {
+                        PartyDockButton(
+                            onClick = { showChatComposer = !showChatComposer },
+                            testTag = "party_chat_toggle_button"
+                        ) {
+                            Icon(Icons.Filled.ChatBubbleOutline, contentDescription = "Chat", tint = Color.White, modifier = Modifier.size(20.dp))
+                        }
                     }
 
-                    // Mic toggle (Host mic or seated guest mic)
-                    val micIsMuted = when {
-                        isHost -> hostMicMuted
-                        mySeat != null -> mySeat.micMuted
-                        else -> true
+                    item(key = "dock_mic") {
+                        val micIsMuted = when {
+                            isHost -> hostMicMuted
+                            mySeat != null -> mySeat.micMuted
+                            else -> true
+                        }
+                        PartyDockButton(
+                            onClick = {
+                                when {
+                                    isHost -> onToggleHostMic()
+                                    mySeat != null -> onToggleSeatMic(mySeat.id, !mySeat.micMuted)
+                                    joinableSeat != null -> onJoinSeat(joinableSeat.id)
+                                }
+                            },
+                            tint = if (!micIsMuted && (isHost || mySeat != null)) Color(0x5520D47A) else Color(0x881F1638)
+                        ) {
+                            Icon(
+                                imageVector = if (micIsMuted) Icons.Filled.MicOff else Icons.Filled.Mic,
+                                contentDescription = "Microphone",
+                                tint = if (micIsMuted) Color.White else EmeraldLive,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
                     }
-                    PartyDockButton(
-                        onClick = {
-                            when {
-                                isHost -> onToggleHostMic()
-                                mySeat != null -> onToggleSeatMic(mySeat.id, !mySeat.micMuted)
-                                joinableSeat != null -> onJoinSeat(joinableSeat.id)
+
+                    item(key = "dock_emoji") {
+                        PartyDockButton(onClick = { showEmojiStrip = !showEmojiStrip }) {
+                            Icon(Icons.Filled.Mood, contentDescription = "Emoji cheer", tint = Color.White, modifier = Modifier.size(20.dp))
+                        }
+                    }
+
+                    item(key = "dock_controls") {
+                        PartyDockButton(
+                            onClick = {
+                                if (isHost || isMod) onOpenControls() else onOpenReport()
+                            },
+                            testTag = "room_mod_controls_button"
+                        ) {
+                            Icon(
+                                imageVector = if (isHost || isMod) Icons.Filled.GridView else Icons.Filled.Flag,
+                                contentDescription = if (isHost || isMod) "Room controls" else "Report room",
+                                tint = Color.White,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                    }
+
+                    if (!isHost) {
+                        item(key = "dock_seat") {
+                            PartyDockButton(
+                                onClick = {
+                                    if (mySeat != null) {
+                                        onVacateSeat(mySeat.id)
+                                    } else if (joinableSeat != null) {
+                                        onJoinSeat(joinableSeat.id)
+                                    }
+                                },
+                                tint = if (mySeat != null) EmeraldLive.copy(alpha = 0.35f) else Color(0x881F1638),
+                                testTag = if (mySeat != null) "leave_call_button" else "join_call_button"
+                            ) {
+                                ArmchairSeatIcon(
+                                    hasCrown = false,
+                                    tint = if (mySeat != null) EmeraldLive else Color.White,
+                                    modifier = Modifier.size(20.dp)
+                                )
                             }
-                        },
-                        tint = if (!micIsMuted && (isHost || mySeat != null)) Color(0x5520D47A) else Color(0x881F1638)
-                    ) {
-                        Icon(
-                            imageVector = if (micIsMuted) Icons.Filled.MicOff else Icons.Filled.Mic,
-                            contentDescription = "Microphone",
-                            tint = if (micIsMuted) Color.White else EmeraldLive,
-                            modifier = Modifier.size(20.dp)
-                        )
+                        }
                     }
 
-                    // Emoji reactions toggle
-                    PartyDockButton(onClick = { showEmojiStrip = !showEmojiStrip }) {
-                        Icon(Icons.Filled.Mood, contentDescription = "Emoji cheer", tint = Color.White, modifier = Modifier.size(20.dp))
+                    item(key = "dock_cam_share") {
+                        if (isHost && !isVoiceParty && hasStreamPermissions) {
+                            PartyDockButton(onClick = onToggleCameraFlip) {
+                                Icon(Icons.Filled.Cameraswitch, contentDescription = "Switch camera", tint = Color.White, modifier = Modifier.size(20.dp))
+                            }
+                        } else {
+                            PartyDockButton(onClick = onShareRoom) {
+                                Icon(Icons.Filled.Share, contentDescription = "Share party", tint = Color.White, modifier = Modifier.size(20.dp))
+                            }
+                        }
                     }
 
-                    // Grid / Controls (Host Mod Tools or Viewer Report)
-                    PartyDockButton(
-                        onClick = {
-                            if (isHost || isMod) onOpenControls() else onOpenReport()
-                        },
-                        testTag = "room_mod_controls_button"
-                    ) {
-                        Icon(
-                            imageVector = if (isHost || isMod) Icons.Filled.GridView else Icons.Filled.Flag,
-                            contentDescription = if (isHost || isMod) "Room controls" else "Report room",
-                            tint = Color.White,
-                            modifier = Modifier.size(20.dp)
-                        )
+                    item(key = "dock_call") {
+                        val callsBadge = ringingCalls.size + audioCalls.count { it.callStatus == "ON_AIR" }
+                        BadgedBox(
+                            badge = {
+                                if (callsBadge > 0) {
+                                    Badge(containerColor = if (ringingCalls.isNotEmpty()) CoralPulse else EmeraldLive) {
+                                        Text("$callsBadge", color = Color.White, fontSize = 10.sp)
+                                    }
+                                }
+                            }
+                        ) {
+                            PartyDockButton(
+                                onClick = {
+                                    if (isHost || isMod) {
+                                        onOpenCallManager()
+                                    } else {
+                                        val st = myCall?.callStatus
+                                        if (st == "RINGING" || st == "ON_AIR" || st == "HOLD") {
+                                            onCutAudioCall(currentUser.userId)
+                                        } else {
+                                            onRequestAudioCall()
+                                        }
+                                    }
+                                },
+                                tint = if (myCall?.callStatus == "ON_AIR" || callsBadge > 0) {
+                                    EmeraldLive.copy(alpha = 0.35f)
+                                } else {
+                                    Color(0x881F1638)
+                                },
+                                testTag = "party_audio_call_button"
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.Call,
+                                    contentDescription = if (isHost || isMod) "Manage Audio Calls" else "Call Host",
+                                    tint = if (myCall?.callStatus == "ON_AIR") EmeraldLive else Color.White,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
+                        }
+                    }
+
+                    if (isHost || room.pkActive) {
+                        item(key = "dock_pk") {
+                            PkBadgeButton(
+                                isActive = room.pkActive,
+                                testTag = "party_pk_button",
+                                onClick = { if (isHost) onOpenPk() else onOpenGifts() }
+                            )
+                        }
+                    }
+
+                    item(key = "dock_shop") {
+                        PartyDockButton(
+                            onClick = onOpenShop,
+                            tint = Color(0x883A250C),
+                            testTag = "party_shop_button"
+                        ) {
+                            Icon(Icons.Filled.Storefront, contentDescription = "VIP Rides & Frames Shop", tint = StarGold, modifier = Modifier.size(20.dp))
+                        }
                     }
                 }
 
+                // Pinned Right Actions: Always-visible Lucky Play + Gift Box in Audio & Party Rooms
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    // Seat / Armchair Join or Leave button
-                    if (!isHost) {
-                        PartyDockButton(
-                            onClick = {
-                                if (mySeat != null) {
-                                    onVacateSeat(mySeat.id)
-                                } else if (joinableSeat != null) {
-                                    onJoinSeat(joinableSeat.id)
-                                }
-                            },
-                            tint = if (mySeat != null) EmeraldLive.copy(alpha = 0.35f) else Color(0x881F1638),
-                            testTag = if (mySeat != null) "leave_call_button" else "join_call_button"
-                        ) {
-                            ArmchairSeatIcon(
-                                hasCrown = false,
-                                tint = if (mySeat != null) EmeraldLive else Color.White,
-                                modifier = Modifier.size(20.dp)
-                            )
-                        }
-                    }
-
-                    // Camera Flip (in Video Party) or Share button
-                    if (isHost && !isVoiceParty && hasStreamPermissions) {
-                        PartyDockButton(onClick = onToggleCameraFlip) {
-                            Icon(Icons.Filled.Cameraswitch, contentDescription = "Switch camera", tint = Color.White, modifier = Modifier.size(20.dp))
-                        }
-                    } else {
-                        PartyDockButton(onClick = onShareRoom) {
-                            Icon(Icons.Filled.Share, contentDescription = "Share party", tint = Color.White, modifier = Modifier.size(20.dp))
-                        }
-                    }
-
-                    // Audio Call Queue / Request Call Button
-                    val callsBadge = ringingCalls.size + audioCalls.count { it.callStatus == "ON_AIR" }
-                    BadgedBox(
-                        badge = {
-                            if (callsBadge > 0) {
-                                Badge(containerColor = if (ringingCalls.isNotEmpty()) CoralPulse else EmeraldLive) {
-                                    Text("$callsBadge", color = Color.White, fontSize = 10.sp)
-                                }
-                            }
-                        }
-                    ) {
-                        PartyDockButton(
-                            onClick = {
-                                if (isHost || isMod) {
-                                    onOpenCallManager()
-                                } else {
-                                    val st = myCall?.callStatus
-                                    if (st == "RINGING" || st == "ON_AIR" || st == "HOLD") {
-                                        onCutAudioCall(currentUser.userId)
-                                    } else {
-                                        onRequestAudioCall()
-                                    }
-                                }
-                            },
-                            tint = if (myCall?.callStatus == "ON_AIR" || callsBadge > 0) {
-                                EmeraldLive.copy(alpha = 0.35f)
-                            } else {
-                                Color(0x881F1638)
-                            },
-                            testTag = "party_audio_call_button"
-                        ) {
-                            Icon(
-                                imageVector = Icons.Filled.Call,
-                                contentDescription = if (isHost || isMod) "Manage Audio Calls" else "Call Host",
-                                tint = if (myCall?.callStatus == "ON_AIR") EmeraldLive else Color.White,
-                                modifier = Modifier.size(20.dp)
-                            )
-                        }
-                    }
-
-                    // Audio/Video PK Battle Button
-                    if (isHost || room.pkActive) {
-                        PkBadgeButton(
-                            isActive = room.pkActive,
-                            testTag = "party_pk_button",
-                            onClick = { if (isHost) onOpenPk() else onOpenGifts() }
-                        )
-                    }
-
-                    // Gift Box Button
                     Box(
                         contentAlignment = Alignment.Center,
                         modifier = Modifier
-                            .size(44.dp)
+                            .size(48.dp)
+                            .clip(CircleShape)
+                            .background(Brush.linearGradient(listOf(StarGold, ElectricViolet)))
+                            .border(1.5.dp, Color.White.copy(alpha = 0.35f), CircleShape)
+                            .clickable(onClick = onOpenLuckyPlay)
+                            .testTag("open_lucky_play_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.AutoAwesome,
+                            contentDescription = "Lucky Play",
+                            tint = Color.White,
+                            modifier = Modifier.size(21.dp)
+                        )
+                    }
+
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .size(48.dp)
                             .clip(CircleShape)
                             .background(Brush.linearGradient(listOf(Color(0xFFFF4D8D), StarGold)))
                             .clickable(onClick = onOpenGifts)
@@ -1273,7 +1273,8 @@ private fun handleSeatTap(
     onJoinSeat: (String) -> Unit,
     onVacateSeat: (String) -> Unit,
     onInviteSeat: (String) -> Unit,
-    onToggleSeatLock: (String, Boolean) -> Unit
+    onToggleSeatLock: (String, Boolean) -> Unit,
+    onGiftSeatGuest: (GuestSeat) -> Unit = {}
 ) {
     when {
         seat.seatStatus == "OPEN" && !isHost && mySeat == null -> onJoinSeat(seat.id)
@@ -1281,6 +1282,7 @@ private fun handleSeatTap(
         seat.seatStatus == "OCCUPIED" && seat.guestId == currentUserId -> onVacateSeat(seat.id)
         seat.seatStatus == "OPEN" && (isHost || isMod) -> onInviteSeat(seat.id)
         seat.seatStatus == "OCCUPIED" && (isHost || isMod) -> onVacateSeat(seat.id)
+        seat.seatStatus == "OCCUPIED" && seat.guestId.isNotBlank() && seat.guestId != currentUserId -> onGiftSeatGuest(seat)
         seat.seatStatus == "LOCKED" && (isHost || isMod) -> onToggleSeatLock(seat.id, false)
     }
 }
@@ -1293,8 +1295,10 @@ private fun PartySeatNode(
     circleSizeOverride: Dp? = null,
     isHostOrMod: Boolean,
     isCurrentUser: Boolean,
+    frameId: String = "",
     onTap: () -> Unit,
-    onToggleMic: () -> Unit
+    onToggleMic: () -> Unit,
+    onGiftSeat: () -> Unit = {}
 ) {
     val circleSize: Dp = circleSizeOverride ?: if (isCrown) 58.dp else 46.dp
     val ringColor = when {
@@ -1326,7 +1330,8 @@ private fun PartySeatNode(
                             avatarUrl = seat.guestAvatarUrl,
                             displayName = seat.guestName,
                             size = circleSize - 4.dp,
-                            online = true
+                            online = true,
+                            frameId = frameId
                         )
                         if (isCurrentUser || isHostOrMod) {
                             Icon(
@@ -1340,6 +1345,21 @@ private fun PartySeatNode(
                                     .background(Color(0xCC0D071A))
                                     .padding(2.dp)
                                     .clickable(onClick = onToggleMic)
+                            )
+                        }
+                        if (!isCurrentUser && seat.guestId.isNotBlank()) {
+                            Icon(
+                                imageVector = Icons.Filled.CardGiftcard,
+                                contentDescription = "Gift ${seat.guestName}",
+                                tint = StarGold,
+                                modifier = Modifier
+                                    .size(16.dp)
+                                    .align(Alignment.BottomStart)
+                                    .clip(CircleShape)
+                                    .background(Color(0xDD28133D))
+                                    .padding(2.dp)
+                                    .clickable(onClick = onGiftSeat)
+                                    .testTag("gift_seat_${seat.id}")
                             )
                         }
                     }
@@ -1478,9 +1498,44 @@ private fun ArmchairSeatIcon(
 }
 
 @Composable
-private fun PartyChatRow(msg: LiveMessage) {
-    when (msg.messageType) {
-        "SYSTEM" -> {
+private fun PartyChatRow(
+    msg: LiveMessage,
+    currentUserId: String = "",
+    onGiftSender: (senderId: String, senderName: String, senderAvatar: String) -> Unit = { _, _, _ -> }
+) {
+    val canGiftSender = msg.senderId.isNotBlank() &&
+        msg.senderId != currentUserId &&
+        msg.messageType != "SYSTEM"
+
+    when {
+        msg.entryRideId.isNotBlank() -> {
+            Surface(
+                color = Color(0xCC3E2405),
+                shape = RoundedCornerShape(50),
+                modifier = Modifier.border(1.dp, StarGold.copy(alpha = 0.7f), RoundedCornerShape(50))
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.AutoAwesome,
+                        contentDescription = null,
+                        tint = StarGold,
+                        modifier = Modifier.size(13.dp)
+                    )
+                    Spacer(modifier = Modifier.width(5.dp))
+                    Text(
+                        text = "${msg.senderName} ${msg.text}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = StarGold,
+                        fontWeight = FontWeight.ExtraBold,
+                        maxLines = 2
+                    )
+                }
+            }
+        }
+        msg.messageType == "SYSTEM" -> {
             Surface(
                 color = Color(0x88388E3C),
                 shape = RoundedCornerShape(50)
@@ -1505,14 +1560,16 @@ private fun PartyChatRow(msg: LiveMessage) {
                 }
             }
         }
-        "GIFT" -> {
+        msg.messageType == "GIFT" -> {
             Surface(
                 color = Color(0xAA6A3200),
                 shape = RoundedCornerShape(14.dp)
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 10.dp, vertical = 5.dp)
                 ) {
                     Icon(Icons.Filled.CardGiftcard, contentDescription = null, tint = StarGold, modifier = Modifier.size(14.dp))
                     Spacer(modifier = Modifier.width(5.dp))
@@ -1520,8 +1577,17 @@ private fun PartyChatRow(msg: LiveMessage) {
                         text = "${msg.senderName}: ${msg.text}",
                         style = MaterialTheme.typography.labelMedium,
                         color = StarGold,
-                        fontWeight = FontWeight.Bold
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.weight(1f)
                     )
+                    if (canGiftSender) {
+                        Spacer(modifier = Modifier.width(6.dp))
+                        PartyMessageGiftPill(
+                            msgId = msg.id,
+                            senderName = msg.senderName,
+                            onClick = { onGiftSender(msg.senderId, msg.senderName, msg.senderAvatarUrl) }
+                        )
+                    }
                 }
             }
         }
@@ -1532,7 +1598,9 @@ private fun PartyChatRow(msg: LiveMessage) {
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 10.dp, vertical = 5.dp)
                 ) {
                     Text(
                         text = "${msg.senderName}: ",
@@ -1543,10 +1611,55 @@ private fun PartyChatRow(msg: LiveMessage) {
                     Text(
                         text = msg.text,
                         style = MaterialTheme.typography.bodySmall,
-                        color = Color.White
+                        color = Color.White,
+                        modifier = Modifier.weight(1f)
                     )
+                    if (canGiftSender) {
+                        Spacer(modifier = Modifier.width(6.dp))
+                        PartyMessageGiftPill(
+                            msgId = msg.id,
+                            senderName = msg.senderName,
+                            onClick = { onGiftSender(msg.senderId, msg.senderName, msg.senderAvatarUrl) }
+                        )
+                    }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun PartyMessageGiftPill(
+    msgId: String,
+    senderName: String,
+    onClick: () -> Unit
+) {
+    Surface(
+        color = StarGold.copy(alpha = 0.24f),
+        shape = RoundedCornerShape(50),
+        modifier = Modifier
+            .border(1.dp, StarGold.copy(alpha = 0.6f), RoundedCornerShape(50))
+            .clip(RoundedCornerShape(50))
+            .clickable(onClick = onClick)
+            .testTag("gift_party_message_$msgId")
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
+        ) {
+            Icon(
+                imageVector = Icons.Filled.CardGiftcard,
+                contentDescription = "Gift $senderName",
+                tint = StarGold,
+                modifier = Modifier.size(11.dp)
+            )
+            Spacer(modifier = Modifier.width(3.dp))
+            Text(
+                text = "Gift",
+                color = StarGold,
+                fontSize = 10.sp,
+                fontWeight = FontWeight.ExtraBold
+            )
         }
     }
 }

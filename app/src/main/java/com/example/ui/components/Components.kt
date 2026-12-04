@@ -18,13 +18,26 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.Cake
 import androidx.compose.material.icons.filled.Castle
+import androidx.compose.material.icons.filled.ConfirmationNumber
+import androidx.compose.material.icons.filled.Diamond
+import androidx.compose.material.icons.filled.DirectionsCar
+import androidx.compose.material.icons.filled.Eco
 import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.LocalFireDepartment
 import androidx.compose.material.icons.filled.LocalFlorist
 import androidx.compose.material.icons.filled.MonetizationOn
+import androidx.compose.material.icons.filled.Nightlife
+import androidx.compose.material.icons.filled.PedalBike
+import androidx.compose.material.icons.filled.Pets
 import androidx.compose.material.icons.filled.RocketLaunch
+import androidx.compose.material.icons.filled.Spa
 import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.filled.ThumbUp
+import androidx.compose.material.icons.filled.Toys
+import androidx.compose.material.icons.filled.TwoWheeler
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
@@ -58,10 +71,26 @@ fun UserAvatar(
     displayName: String,
     size: Dp = 48.dp,
     online: Boolean? = null,
+    frameId: String = "",
     modifier: Modifier = Modifier
 ) {
     Box(modifier = modifier.size(size)) {
-        val borderBrush = Brush.linearGradient(listOf(CoralPulse, StarGold, ElectricViolet))
+        val (borderWidth, borderBrush) = when (frameId) {
+            "frame_royal_gold" -> 3.dp to Brush.linearGradient(
+                listOf(StarGold, Color(0xFFFFF3B0), Color(0xFFFF9F1C), StarGold)
+            )
+            "frame_flame_host" -> 3.dp to Brush.linearGradient(
+                listOf(CoralPulse, Color(0xFFFF7B00), StarGold, CoralPulse)
+            )
+            "frame_neon_cyber" -> 3.dp to Brush.linearGradient(
+                listOf(CyanGlow, ElectricViolet, CyanGlow)
+            )
+            "frame_crown_vip" -> 3.dp to Brush.linearGradient(
+                listOf(StarGold, CoralPulse, ElectricViolet, StarGold)
+            )
+            else -> 2.dp to Brush.linearGradient(listOf(CoralPulse, StarGold, ElectricViolet))
+        }
+        val contentPadding = if (frameId.isNotBlank()) 2.dp else 0.dp
         if (avatarUrl.isNotBlank()) {
             AsyncImage(
                 model = avatarUrl,
@@ -71,8 +100,9 @@ fun UserAvatar(
                 placeholder = painterResource(id = R.drawable.img_avatar_star),
                 modifier = Modifier
                     .fillMaxSize()
+                    .border(borderWidth, borderBrush, CircleShape)
+                    .padding(contentPadding)
                     .clip(CircleShape)
-                    .border(2.dp, borderBrush, CircleShape)
             )
         } else {
             Image(
@@ -81,9 +111,34 @@ fun UserAvatar(
                 contentScale = ContentScale.Crop,
                 modifier = Modifier
                     .fillMaxSize()
+                    .border(borderWidth, borderBrush, CircleShape)
+                    .padding(contentPadding)
                     .clip(CircleShape)
-                    .border(2.dp, borderBrush, CircleShape)
             )
+        }
+        if (frameId.isNotBlank()) {
+            val (crestIcon, crestColor, badgeBg) = when (frameId) {
+                "frame_flame_host" -> Triple(Icons.Filled.LocalFireDepartment, StarGold, CoralPulse)
+                "frame_neon_cyber" -> Triple(Icons.Filled.AutoAwesome, Color(0xFF041C24), CyanGlow)
+                "frame_crown_vip" -> Triple(Icons.Filled.EmojiEvents, Color(0xFF231100), StarGold)
+                else -> Triple(Icons.Filled.Star, Color(0xFF231100), StarGold)
+            }
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .size((size * 0.34f).coerceIn(12.dp, 22.dp))
+                    .align(Alignment.TopEnd)
+                    .clip(CircleShape)
+                    .background(badgeBg)
+                    .border(1.dp, Color(0xFF140B24), CircleShape)
+            ) {
+                Icon(
+                    imageVector = crestIcon,
+                    contentDescription = "VIP Frame",
+                    tint = crestColor,
+                    modifier = Modifier.size((size * 0.2f).coerceIn(8.dp, 14.dp))
+                )
+            }
         }
         if (online != null) {
             Box(
@@ -95,6 +150,47 @@ fun UserAvatar(
                     .border(1.5.dp, MaterialTheme.colorScheme.surface, CircleShape)
             )
         }
+    }
+}
+
+fun shopIconForKey(iconKey: String): Pair<ImageVector, Color> = when (iconKey.lowercase()) {
+    "lion" -> Icons.Filled.Pets to StarGold
+    "car" -> Icons.Filled.DirectionsCar to CyanGlow
+    "motorcycle" -> Icons.Filled.TwoWheeler to CoralPulse
+    "cycle" -> Icons.Filled.PedalBike to EmeraldLive
+    "frame_gold" -> Icons.Filled.Star to StarGold
+    "frame_flame" -> Icons.Filled.LocalFireDepartment to CoralPulse
+    "frame_neon" -> Icons.Filled.AutoAwesome to CyanGlow
+    "frame_crown" -> Icons.Filled.EmojiEvents to Color(0xFFFFD54F)
+    else -> Icons.Filled.AutoAwesome to StarGold
+}
+
+@Composable
+fun ShopItemBadge(
+    iconKey: String,
+    category: String,
+    size: Dp = 48.dp
+) {
+    val (icon, tint) = shopIconForKey(iconKey)
+    val shape = if (category.equals("FRAME", ignoreCase = true)) CircleShape else RoundedCornerShape(14.dp)
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = Modifier
+            .size(size)
+            .clip(shape)
+            .background(
+                Brush.linearGradient(
+                    listOf(tint.copy(alpha = 0.28f), ElectricViolet.copy(alpha = 0.24f))
+                )
+            )
+            .border(1.5.dp, tint.copy(alpha = 0.7f), shape)
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = iconKey,
+            tint = tint,
+            modifier = Modifier.size(size * 0.56f)
+        )
     }
 }
 
@@ -117,13 +213,23 @@ fun RoomCoverImage(
     )
 }
 
-fun giftIconForKey(iconKey: String): Pair<ImageVector, Color> = when (iconKey) {
-    "rose" -> Icons.Filled.LocalFlorist to CoralPulse
-    "heart" -> Icons.Filled.Favorite to Color(0xFFFF4081)
+fun giftIconForKey(iconKey: String): Pair<ImageVector, Color> = when (iconKey.lowercase()) {
+    "pop_pass" -> Icons.Filled.ConfirmationNumber to Color(0xFF9E8CFF)
     "crown" -> Icons.Filled.EmojiEvents to StarGold
+    "hippo" -> Icons.Filled.Pets to Color(0xFF7FA6FF)
+    "bear" -> Icons.Filled.Toys to Color(0xFFFFA8B8)
+    "diamond" -> Icons.Filled.Diamond to CyanGlow
+    "swan" -> Icons.Filled.Nightlife to Color(0xFFB388FF)
+    "grapes" -> Icons.Filled.Eco to Color(0xFFA46BFF)
+    "cherry" -> Icons.Filled.Spa to Color(0xFFFF3B6B)
+    "kiss" -> Icons.Filled.Favorite to Color(0xFFFF3D5A)
+    "rose" -> Icons.Filled.LocalFlorist to CoralPulse
+    "clap" -> Icons.Filled.ThumbUp to Color(0xFFFFC168)
+    "lollipop" -> Icons.Filled.Cake to Color(0xFFE066FF)
+    "heart" -> Icons.Filled.Favorite to Color(0xFFFF4081)
     "rocket" -> Icons.Filled.RocketLaunch to CyanGlow
     "castle" -> Icons.Filled.Castle to ElectricViolet
-    "diamond", "coin" -> Icons.Filled.MonetizationOn to StarGold
+    "coin" -> Icons.Filled.MonetizationOn to StarGold
     else -> Icons.Filled.AutoAwesome to StarGold
 }
 
@@ -140,16 +246,16 @@ fun GiftBadge(
             .clip(RoundedCornerShape(14.dp))
             .background(
                 Brush.linearGradient(
-                    listOf(tint.copy(alpha = 0.24f), ElectricViolet.copy(alpha = 0.16f))
+                    listOf(tint.copy(alpha = 0.28f), ElectricViolet.copy(alpha = 0.18f))
                 )
             )
-            .border(1.dp, tint.copy(alpha = 0.45f), RoundedCornerShape(14.dp))
+            .border(1.dp, tint.copy(alpha = 0.5f), RoundedCornerShape(14.dp))
     ) {
         Icon(
             imageVector = icon,
             contentDescription = iconKey,
             tint = tint,
-            modifier = Modifier.size(size * 0.56f)
+            modifier = Modifier.size(size * 0.58f)
         )
     }
 }

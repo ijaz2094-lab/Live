@@ -14,12 +14,17 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.Business
+import androidx.compose.material.icons.filled.CardGiftcard
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.LiveTv
 import androidx.compose.material.icons.filled.MonetizationOn
 import androidx.compose.material.icons.filled.People
@@ -30,10 +35,12 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SecondaryScrollableTabRow
 import androidx.compose.material3.SnackbarHost
@@ -46,6 +53,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -53,11 +61,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.model.AdminActivityLog
 import com.example.data.model.Agency
 import com.example.data.model.DepositRequest
+import com.example.data.model.GIFT_MENU_CATEGORIES
 import com.example.data.model.LiveRoom
 import com.example.data.model.PlatformSettings
 import com.example.data.model.ReferralRecord
@@ -106,7 +116,7 @@ fun AdminPanelScreen(
     BackHandler { onBack() }
 
     val tabs = listOf(
-        "Overview",
+        "Control Room",
         "Live Posts & Hosts",
         "Users & Coins",
         "Rooms & Banners",
@@ -198,7 +208,9 @@ fun AdminPanelScreen(
                 4 -> AdminGiftsAndPackagesTab(
                     gifts = gifts,
                     packages = packages,
-                    onSaveGift = adminViewModel::saveGift,
+                    onSaveGift = { id, name, cat, price, earned, iconKey, active, luckyReturn, unlit ->
+                        adminViewModel.saveGift(id, name, cat, price, earned, iconKey, active, luckyReturn, unlit)
+                    },
                     onDeleteGift = adminViewModel::deleteGift,
                     onSavePackage = adminViewModel::savePackage,
                     onDeletePackage = adminViewModel::deletePackage
@@ -267,13 +279,42 @@ private fun AdminOverviewTab(
     val openReports = reports.count { it.status == "OPEN" }
     val pendingReferrals = referrals.count { it.status != "PAID" && it.status != "REJECTED" }
 
+    val giftLedger = remember(transactions) {
+        transactions.filter {
+            it.type in listOf("GIFT_SENT", "BAG_GIFT_SENT", "LUCKY_GIFT_REWARD", "LUCKY_TASK_REWARD")
+        }
+    }
+    val bagCountTotal = remember(users) { users.sumOf { it.totalBagGiftsCount() } }
+
+    var winChanceInput by remember(settings.luckyWinChancePercent) {
+        mutableStateOf(settings.luckyWinChancePercent.toString())
+    }
+    var backGiftChanceInput by remember(settings.luckyBackGiftChancePercent) {
+        mutableStateOf(settings.luckyBackGiftChancePercent.toString())
+    }
+    var maxMultInput by remember(settings.luckyMaxMultiplier) {
+        mutableStateOf(settings.luckyMaxMultiplier.toString())
+    }
+    var dailyTargetInput by remember(settings.luckyGiftTasksTargetCoins) {
+        mutableStateOf(settings.luckyGiftTasksTargetCoins.toString())
+    }
+    var dailyRewardInput by remember(settings.luckyGiftTasksRewardCoins) {
+        mutableStateOf(settings.luckyGiftTasksRewardCoins.toString())
+    }
+    var liveWageInput by remember(settings.liveHourlyRewardCoins) {
+        mutableStateOf(settings.liveHourlyRewardCoins.toString())
+    }
+    var partyWageInput by remember(settings.partyHourlyRewardCoins) {
+        mutableStateOf(settings.partyHourlyRewardCoins.toString())
+    }
+
     LazyColumn(
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
         modifier = Modifier.fillMaxSize()
     ) {
         item {
-            Text("Platform Telemetry", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+            Text("Platform Telemetry & Control Room", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
         }
         item {
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
@@ -303,6 +344,166 @@ private fun AdminOverviewTab(
                     Row(horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
                         Text("Open Reports: $openReports", fontWeight = FontWeight.SemiBold, color = CoralPulse)
                         Text("Active Referrals: $pendingReferrals", fontWeight = FontWeight.SemiBold, color = EmeraldLive)
+                    }
+                    Row(horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
+                        Text("Bag Back-Gifts Held: $bagCountTotal", fontWeight = FontWeight.SemiBold, color = EmeraldLive)
+                        Text("Gift/Lucky Ledger: ${giftLedger.size}", fontWeight = FontWeight.SemiBold, color = StarGold)
+                    }
+                }
+            }
+        }
+
+        // Dedicated Gift Menus, Lucky Play & Back-Gift Control Room
+        item {
+            Card(
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+                modifier = Modifier.fillMaxWidth().testTag("admin_gift_lucky_control_room_card")
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(14.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Icon(Icons.Filled.AutoAwesome, contentDescription = null, tint = StarGold)
+                        Text("Gift Menus & Lucky Play Control Room", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    }
+                    Text(
+                        text = "Toggle visible Gift Menu buttons in live & party rooms:",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = CyanGlow
+                    )
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        GIFT_MENU_CATEGORIES.forEach { cat ->
+                            val isEnabled = settings.disabledGiftCategories.none { it.equals(cat, ignoreCase = true) }
+                            FilterChip(
+                                selected = isEnabled,
+                                onClick = {
+                                    val nextDisabled = if (isEnabled) {
+                                        (settings.disabledGiftCategories + cat).distinct()
+                                    } else {
+                                        settings.disabledGiftCategories.filterNot { it.equals(cat, ignoreCase = true) }
+                                    }
+                                    onSaveSettings(settings.copy(disabledGiftCategories = nextDisabled))
+                                },
+                                leadingIcon = if (isEnabled) {
+                                    { Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(16.dp)) }
+                                } else null,
+                                label = { Text(if (isEnabled) "$cat (On)" else "$cat (Off)") },
+                                modifier = Modifier.testTag("control_room_menu_${cat.lowercase().replace(" ", "_")}")
+                            )
+                        }
+                    }
+
+                    Row(horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                        Text("Lucky Play & Coin Returns Enabled")
+                        Switch(
+                            checked = settings.luckyPlayEnabled,
+                            onCheckedChange = { onSaveSettings(settings.copy(luckyPlayEnabled = it)) },
+                            modifier = Modifier.testTag("control_room_lucky_play_switch")
+                        )
+                    }
+                    Row(horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                        Text("Back-Gift Awards to User Bag Enabled")
+                        Switch(
+                            checked = settings.luckyBackGiftEnabled,
+                            onCheckedChange = { onSaveSettings(settings.copy(luckyBackGiftEnabled = it)) },
+                            modifier = Modifier.testTag("control_room_back_gift_switch")
+                        )
+                    }
+
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                        OutlinedTextField(
+                            value = winChanceInput,
+                            onValueChange = { winChanceInput = it.filter { c -> c.isDigit() } },
+                            label = { Text("Win Rate %") },
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            singleLine = true,
+                            modifier = Modifier.weight(1f).testTag("control_room_win_rate_input")
+                        )
+                        OutlinedTextField(
+                            value = backGiftChanceInput,
+                            onValueChange = { backGiftChanceInput = it.filter { c -> c.isDigit() } },
+                            label = { Text("Back-Gift %") },
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            singleLine = true,
+                            modifier = Modifier.weight(1f).testTag("control_room_back_gift_rate_input")
+                        )
+                        OutlinedTextField(
+                            value = maxMultInput,
+                            onValueChange = { maxMultInput = it.filter { c -> c.isDigit() } },
+                            label = { Text("Max x") },
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            singleLine = true,
+                            modifier = Modifier.weight(1f).testTag("control_room_max_mult_input")
+                        )
+                    }
+
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                        OutlinedTextField(
+                            value = dailyTargetInput,
+                            onValueChange = { dailyTargetInput = it.filter { c -> c.isDigit() } },
+                            label = { Text("Daily Task Target") },
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            singleLine = true,
+                            modifier = Modifier.weight(1f)
+                        )
+                        OutlinedTextField(
+                            value = dailyRewardInput,
+                            onValueChange = { dailyRewardInput = it.filter { c -> c.isDigit() } },
+                            label = { Text("Daily Reward Coins") },
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            singleLine = true,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                        OutlinedTextField(
+                            value = liveWageInput,
+                            onValueChange = { liveWageInput = it.filter { c -> c.isDigit() } },
+                            label = { Text("Live 1h Wage") },
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            singleLine = true,
+                            modifier = Modifier.weight(1f)
+                        )
+                        OutlinedTextField(
+                            value = partyWageInput,
+                            onValueChange = { partyWageInput = it.filter { c -> c.isDigit() } },
+                            label = { Text("Party 1h Wage") },
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            singleLine = true,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                        Button(
+                            onClick = {
+                                onSaveSettings(
+                                    settings.copy(
+                                        luckyWinChancePercent = (winChanceInput.toLongOrNull() ?: settings.luckyWinChancePercent).coerceIn(1L, 100L),
+                                        luckyBackGiftChancePercent = (backGiftChanceInput.toLongOrNull() ?: settings.luckyBackGiftChancePercent).coerceIn(0L, 100L),
+                                        luckyMaxMultiplier = (maxMultInput.toLongOrNull() ?: settings.luckyMaxMultiplier).coerceIn(2L, 500L),
+                                        luckyGiftTasksTargetCoins = (dailyTargetInput.toLongOrNull() ?: settings.luckyGiftTasksTargetCoins).coerceIn(100L, 10_000_000L),
+                                        luckyGiftTasksRewardCoins = (dailyRewardInput.toLongOrNull() ?: settings.luckyGiftTasksRewardCoins).coerceIn(0L, 1_000_000L),
+                                        liveHourlyRewardCoins = (liveWageInput.toLongOrNull() ?: settings.liveHourlyRewardCoins).coerceIn(0L, 1_000_000L),
+                                        partyHourlyRewardCoins = (partyWageInput.toLongOrNull() ?: settings.partyHourlyRewardCoins).coerceIn(0L, 1_000_000L)
+                                    )
+                                )
+                            },
+                            colors = ButtonDefaults.buttonColors(containerColor = StarGold, contentColor = Color(0xFF211200)),
+                            modifier = Modifier
+                                .weight(1f)
+                                .heightIn(min = 48.dp)
+                                .testTag("admin_save_control_room_button")
+                        ) {
+                            Text("Save Control Config", fontWeight = FontWeight.ExtraBold)
+                        }
+                        OutlinedButton(
+                            onClick = { onSelectTab(4) },
+                            modifier = Modifier.heightIn(min = 48.dp)
+                        ) {
+                            Icon(Icons.Filled.CardGiftcard, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text("Edit Gifts")
+                        }
                     }
                 }
             }
@@ -359,10 +560,29 @@ private fun AdminOverviewTab(
                             onCheckedChange = { onSaveSettings(settings.copy(referralsEnabled = it)) }
                         )
                     }
+                    Row(horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                        Text("Lucky Play & Return Awards")
+                        Switch(
+                            checked = settings.luckyPlayEnabled,
+                            onCheckedChange = { onSaveSettings(settings.copy(luckyPlayEnabled = it)) },
+                            modifier = Modifier.testTag("overview_lucky_play_switch")
+                        )
+                    }
+                    Row(horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                        Text("VIP Shop (Rides & Frames)")
+                        Switch(
+                            checked = settings.shopEnabled,
+                            onCheckedChange = { onSaveSettings(settings.copy(shopEnabled = it)) },
+                            modifier = Modifier.testTag("overview_shop_switch")
+                        )
+                    }
                     Button(
                         onClick = onRefreshCatalog,
                         colors = ButtonDefaults.buttonColors(containerColor = ElectricViolet),
-                        modifier = Modifier.fillMaxWidth().testTag("admin_sync_catalog_button")
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp)
+                            .testTag("admin_sync_catalog_button")
                     ) {
                         Icon(Icons.Filled.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(modifier = Modifier.width(6.dp))
@@ -383,6 +603,30 @@ private fun AdminOverviewTab(
                 OutlinedButton(onClick = { onSelectTab(5) }) { Text("Deposits ($pendingDeposits)") }
                 OutlinedButton(onClick = { onSelectTab(6) }) { Text("Agencies & Support") }
                 OutlinedButton(onClick = { onSelectTab(7) }) { Text("Rewards & $25 Refer") }
+            }
+        }
+
+        item {
+            Text("Recent Gift, Lucky Play & Back-Gift Ledger", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+        }
+        items(giftLedger.take(12), key = { "gift_ledger_${it.id}" }) { tx ->
+            Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
+                Row(
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.fillMaxWidth().padding(12.dp)
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(tx.description, fontWeight = FontWeight.SemiBold)
+                        Text("${tx.type} • User ${tx.userId.take(8)}", style = MaterialTheme.typography.labelSmall, color = CyanGlow)
+                    }
+                    val delta = tx.coinsDelta + tx.diamondsDelta
+                    Text(
+                        text = if (delta >= 0) "+$delta" else "$delta",
+                        fontWeight = FontWeight.ExtraBold,
+                        color = if (delta >= 0) EmeraldLive else StarGold
+                    )
+                }
             }
         }
 

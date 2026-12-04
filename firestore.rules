@@ -75,6 +75,16 @@ service cloud.firestore {
              (!('activeLiveMonthsCompleted' in data) || (data.activeLiveMonthsCompleted is int && data.activeLiveMonthsCompleted >= 0 && data.activeLiveMonthsCompleted <= 120)) &&
              (!('referredByUserId' in data) || (data.referredByUserId is string && data.referredByUserId.size() <= 128)) &&
              (!('referredByStarId' in data) || (data.referredByStarId is string && data.referredByStarId.size() <= 32)) &&
+             (!('xpPoints' in data) || (data.xpPoints is int && data.xpPoints >= 0)) &&
+             (!('unlockedGiftIds' in data) || (data.unlockedGiftIds is list && data.unlockedGiftIds.size() <= 100)) &&
+             (!('luckyPlaysCount' in data) || (data.luckyPlaysCount is int && data.luckyPlaysCount >= 0)) &&
+             (!('luckyTotalWonCoins' in data) || (data.luckyTotalWonCoins is int && data.luckyTotalWonCoins >= 0)) &&
+             (!('dailyLuckyGiftSpentCoins' in data) || (data.dailyLuckyGiftSpentCoins is int && data.dailyLuckyGiftSpentCoins >= 0)) &&
+             (!('lastLuckyTaskClaimDate' in data) || (data.lastLuckyTaskClaimDate is string && data.lastLuckyTaskClaimDate.size() <= 16)) &&
+             (!('bagGiftCounts' in data) || (data.bagGiftCounts is map && data.bagGiftCounts.size() <= 100)) &&
+             (!('ownedShopItemIds' in data) || (data.ownedShopItemIds is list && data.ownedShopItemIds.size() <= 50)) &&
+             (!('equippedRideId' in data) || (data.equippedRideId is string && data.equippedRideId.size() <= 60)) &&
+             (!('equippedFrameId' in data) || (data.equippedFrameId is string && data.equippedFrameId.size() <= 60)) &&
              data.createdAt is timestamp && data.createdAt <= request.time &&
              data.updatedAt is timestamp && data.updatedAt <= request.time;
     }
@@ -177,6 +187,35 @@ service cloud.firestore {
              (!('giftName' in data) || (data.giftName is string && data.giftName.size() <= 60)) &&
              (!('pkSide' in data) || data.pkSide in ['', 'LEFT', 'RIGHT']) &&
              data.giftCoins is int && data.giftCoins >= 0 &&
+             (!('giftCount' in data) || (data.giftCount is int && data.giftCount >= 1 && data.giftCount <= 1000)) &&
+             (!('luckyReturnCoins' in data) || (data.luckyReturnCoins is int && data.luckyReturnCoins >= 0)) &&
+             (!('luckyMultiplierLabel' in data) || (data.luckyMultiplierLabel is string && data.luckyMultiplierLabel.size() <= 30)) &&
+             (!('backGiftName' in data) || (data.backGiftName is string && data.backGiftName.size() <= 60)) &&
+             (!('recipientId' in data) || (data.recipientId is string && data.recipientId.size() <= 128)) &&
+             (!('recipientName' in data) || (data.recipientName is string && data.recipientName.size() <= 60)) &&
+             (!('entryRideId' in data) || (data.entryRideId is string && data.entryRideId.size() <= 60)) &&
+             (!('entryRideName' in data) || (data.entryRideName is string && data.entryRideName.size() <= 60)) &&
+             data.createdAt is timestamp && data.createdAt <= request.time;
+    }
+
+    function isValidLuckyPlayRecord(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.roomId is string && data.roomId.size() >= 1 && data.roomId.size() <= 128 &&
+             (!('roomTitle' in data) || (data.roomTitle is string && data.roomTitle.size() <= 100)) &&
+             (!('recipientId' in data) || (data.recipientId is string && data.recipientId.size() <= 128)) &&
+             (!('recipientName' in data) || (data.recipientName is string && data.recipientName.size() <= 60)) &&
+             data.giftId is string && data.giftId.size() >= 1 && data.giftId.size() <= 128 &&
+             data.giftName is string && data.giftName.size() >= 1 && data.giftName.size() <= 60 &&
+             (!('giftIconKey' in data) || (data.giftIconKey is string && data.giftIconKey.size() <= 40)) &&
+             data.quantity is int && data.quantity >= 1 && data.quantity <= 1000 &&
+             data.spentCoins is int && data.spentCoins >= 0 &&
+             data.returnCoins is int && data.returnCoins >= 0 &&
+             (!('multiplierLabel' in data) || (data.multiplierLabel is string && data.multiplierLabel.size() <= 30)) &&
+             data.isLuckyPlay is bool &&
+             (!('backGiftId' in data) || (data.backGiftId is string && data.backGiftId.size() <= 128)) &&
+             (!('backGiftName' in data) || (data.backGiftName is string && data.backGiftName.size() <= 60)) &&
+             (!('backGiftIconKey' in data) || (data.backGiftIconKey is string && data.backGiftIconKey.size() <= 40)) &&
+             (!('fromBag' in data) || data.fromBag is bool) &&
              data.createdAt is timestamp && data.createdAt <= request.time;
     }
 
@@ -197,6 +236,9 @@ service cloud.firestore {
              data.coinPrice is int && data.coinPrice >= 1 && data.coinPrice <= 1000000 &&
              data.diamondValue is int && data.diamondValue >= 1 && data.diamondValue <= 1000000 &&
              data.iconKey is string && data.iconKey.size() >= 1 && data.iconKey.size() <= 40 &&
+             (!('luckyReturnEnabled' in data) || data.luckyReturnEnabled is bool) &&
+             (!('unlit' in data) || data.unlit is bool) &&
+             (!('sortOrder' in data) || (data.sortOrder is int && data.sortOrder >= 0)) &&
              data.active is bool &&
              data.createdAt is timestamp && data.createdAt <= request.time &&
              data.updatedAt is timestamp && data.updatedAt <= request.time;
@@ -217,7 +259,7 @@ service cloud.firestore {
       return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
              (!('counterpartyId' in data) || (data.counterpartyId is string && data.counterpartyId.size() <= 128)) &&
              (!('roomId' in data) || (data.roomId is string && data.roomId.size() <= 128)) &&
-             data.type in ['RECHARGE', 'GIFT_SENT', 'GIFT_RECEIVED', 'AGENCY_COMMISSION', 'ADMIN_ADJUST', 'GAME_PLAY', 'REWARD_CLAIM', 'REFERRAL_BONUS'] &&
+             data.type in ['RECHARGE', 'GIFT_SENT', 'GIFT_RECEIVED', 'BAG_GIFT_SENT', 'LUCKY_GIFT_REWARD', 'LUCKY_TASK_REWARD', 'AGENCY_COMMISSION', 'ADMIN_ADJUST', 'GAME_PLAY', 'REWARD_CLAIM', 'REFERRAL_BONUS', 'SHOP_PURCHASE', 'SHOP_GIFT'] &&
              data.coinsDelta is int &&
              data.diamondsDelta is int &&
              data.amountUsd is number && data.amountUsd >= 0 &&
@@ -252,6 +294,7 @@ service cloud.firestore {
              data.paymentMethod in ['JazzCash', 'EasyPaisa', 'Bank Account', 'Binance USDT'] &&
              data.receiverName is string && data.receiverName.size() >= 1 && data.receiverName.size() <= 60 &&
              data.receiverAccount is string && data.receiverAccount.size() >= 3 && data.receiverAccount.size() <= 120 &&
+             (!('receiverMerchantId' in data) || (data.receiverMerchantId is string && data.receiverMerchantId.size() <= 80)) &&
              data.cidNumber is string && data.cidNumber.size() >= 3 && data.cidNumber.size() <= 80 &&
              data.senderPhone is string && data.senderPhone.size() >= 4 && data.senderPhone.size() <= 40 &&
              data.screenshotUrl is string && data.screenshotUrl.size() >= 1 && data.screenshotUrl.size() <= 500 &&
@@ -324,7 +367,10 @@ service cloud.firestore {
              data.senderName is string && data.senderName.size() >= 1 && data.senderName.size() <= 60 &&
              data.recipientId is string && data.recipientId.size() >= 1 && data.recipientId.size() <= 128 &&
              data.text is string && data.text.size() >= 1 && data.text.size() <= 500 &&
-             data.messageType in ['TEXT', 'STICKER'] &&
+             data.messageType in ['TEXT', 'STICKER', 'GIFT'] &&
+             (!('giftId' in data) || (data.giftId is string && data.giftId.size() <= 128)) &&
+             (!('giftName' in data) || (data.giftName is string && data.giftName.size() <= 60)) &&
+             (!('giftCoins' in data) || (data.giftCoins is int && data.giftCoins >= 0)) &&
              data.createdAt is timestamp && data.createdAt <= request.time;
     }
 
@@ -380,9 +426,12 @@ service cloud.firestore {
              data.welcomeCoins is int && data.welcomeCoins >= 0 && data.welcomeCoins <= 100000 &&
              (!('depositHolderName' in data) || (data.depositHolderName is string && data.depositHolderName.size() <= 60)) &&
              (!('depositJazzCashNumber' in data) || (data.depositJazzCashNumber is string && data.depositJazzCashNumber.size() <= 40)) &&
+             (!('depositJazzCashMerchantId' in data) || (data.depositJazzCashMerchantId is string && data.depositJazzCashMerchantId.size() <= 80)) &&
              (!('depositEasyPaisaNumber' in data) || (data.depositEasyPaisaNumber is string && data.depositEasyPaisaNumber.size() <= 40)) &&
+             (!('depositEasyPaisaMerchantId' in data) || (data.depositEasyPaisaMerchantId is string && data.depositEasyPaisaMerchantId.size() <= 80)) &&
              (!('depositBankAccountNumber' in data) || (data.depositBankAccountNumber is string && data.depositBankAccountNumber.size() <= 80)) &&
              (!('depositBankName' in data) || (data.depositBankName is string && data.depositBankName.size() <= 80)) &&
+             (!('depositBankMerchantId' in data) || (data.depositBankMerchantId is string && data.depositBankMerchantId.size() <= 80)) &&
              (!('depositBinanceUsdtAddress' in data) || (data.depositBinanceUsdtAddress is string && data.depositBinanceUsdtAddress.size() <= 120)) &&
              (!('depositBinanceUsdtNetwork' in data) || (data.depositBinanceUsdtNetwork is string && data.depositBinanceUsdtNetwork.size() <= 30)) &&
              (!('liveHourlyRewardCoins' in data) || (data.liveHourlyRewardCoins is int && data.liveHourlyRewardCoins >= 0 && data.liveHourlyRewardCoins <= 100000)) &&
@@ -400,6 +449,15 @@ service cloud.firestore {
              (!('gamesMaxStakeCoins' in data) || (data.gamesMaxStakeCoins is int && data.gamesMaxStakeCoins >= 1 && data.gamesMaxStakeCoins <= 1000000)) &&
              (!('agenciesEnabled' in data) || data.agenciesEnabled is bool) &&
              (!('referralsEnabled' in data) || data.referralsEnabled is bool) &&
+             (!('luckyPlayEnabled' in data) || data.luckyPlayEnabled is bool) &&
+             (!('luckyGiftTasksTargetCoins' in data) || (data.luckyGiftTasksTargetCoins is int && data.luckyGiftTasksTargetCoins >= 100 && data.luckyGiftTasksTargetCoins <= 1000000)) &&
+             (!('luckyGiftTasksRewardCoins' in data) || (data.luckyGiftTasksRewardCoins is int && data.luckyGiftTasksRewardCoins >= 10 && data.luckyGiftTasksRewardCoins <= 1000000)) &&
+             (!('luckyMaxMultiplier' in data) || (data.luckyMaxMultiplier is int && data.luckyMaxMultiplier >= 2 && data.luckyMaxMultiplier <= 500)) &&
+             (!('luckyBackGiftEnabled' in data) || data.luckyBackGiftEnabled is bool) &&
+             (!('luckyWinChancePercent' in data) || (data.luckyWinChancePercent is int && data.luckyWinChancePercent >= 1 && data.luckyWinChancePercent <= 100)) &&
+             (!('luckyBackGiftChancePercent' in data) || (data.luckyBackGiftChancePercent is int && data.luckyBackGiftChancePercent >= 0 && data.luckyBackGiftChancePercent <= 100)) &&
+             (!('shopEnabled' in data) || data.shopEnabled is bool) &&
+             (!('disabledGiftCategories' in data) || (data.disabledGiftCategories is list && data.disabledGiftCategories.size() <= 15 && (data.disabledGiftCategories.size() == 0 || data.disabledGiftCategories[0] is string))) &&
              (!('maintenanceMessage' in data) || (data.maintenanceMessage is string && data.maintenanceMessage.size() <= 300)) &&
              data.updatedAt is timestamp && data.updatedAt <= request.time;
     }
@@ -441,6 +499,36 @@ service cloud.firestore {
              data.createdAt is timestamp && data.createdAt <= request.time;
     }
 
+    function isOwnerUserUpdate(userId) {
+      let changed = incoming().diff(existing()).affectedKeys();
+      return isOwner(userId) &&
+             incoming().accountStatus == existing().accountStatus && (
+               (incoming().role == existing().role && (
+                 changed.hasOnly(['displayName', 'username', 'gender', 'hostVerified', 'faceVerified', 'hostPhoneVerified', 'originalLivePhotoUrl', 'hostCityCountry', 'bio', 'avatarUrl', 'galleryPhotos', 'online', 'preferredLanguage', 'darkModeEnabled', 'equippedRideId', 'equippedFrameId', 'updatedAt']) ||
+                 changed.hasOnly(['coins', 'diamonds', 'totalGiftsSent', 'followingCount', 'todayTaskCoins', 'weeklyTaskCoins', 'lastRewardDate', 'lastLiveRewardClaimDate', 'lastPartyRewardClaimDate', 'lastPkRewardClaimDate', 'xpPoints', 'unlockedGiftIds', 'luckyPlaysCount', 'luckyTotalWonCoins', 'dailyLuckyGiftSpentCoins', 'lastLuckyTaskClaimDate', 'bagGiftCounts', 'ownedShopItemIds', 'equippedRideId', 'equippedFrameId', 'updatedAt']) ||
+                 changed.hasOnly(['dailyLiveMinutes', 'dailyPartyMinutes', 'lastRewardDate', 'monthlyLiveMinutes', 'activeLiveMonthsCompleted', 'updatedAt']) ||
+                 ((!('referredByUserId' in existing()) || existing().referredByUserId == '') && incoming().referredByUserId != userId && changed.hasOnly(['referredByUserId', 'referredByStarId', 'updatedAt']))
+               )) ||
+               (incoming().role in ['HOST', 'AGENCY_OWNER'] && changed.hasOnly(['role', 'agencyId', 'updatedAt']))
+             );
+    }
+
+    function isCounterUserUpdate() {
+      let changed = incoming().diff(existing()).affectedKeys();
+      return existing().accountStatus == 'ACTIVE' && (
+        (incoming().diamonds > existing().diamonds &&
+         incoming().diamonds - existing().diamonds <= 5000000 &&
+         incoming().totalGiftsReceived == existing().totalGiftsReceived + 1 &&
+         changed.hasOnly(['diamonds', 'totalGiftsReceived', 'updatedAt'])) ||
+        ((incoming().followersCount == existing().followersCount + 1 || incoming().followersCount == existing().followersCount - 1) &&
+         changed.hasOnly(['followersCount', 'updatedAt'])) ||
+        (incoming().ownedShopItemIds is list &&
+         incoming().ownedShopItemIds.size() <= existing().get('ownedShopItemIds', []).size() + 1 &&
+         incoming().ownedShopItemIds.hasAll(existing().get('ownedShopItemIds', [])) &&
+         changed.hasOnly(['ownedShopItemIds', 'updatedAt']))
+      );
+    }
+
     // --- COLLECTIONS ---
 
     match /users/{userId} {
@@ -450,7 +538,7 @@ service cloud.firestore {
       allow create: if isValidId(userId) &&
                        incoming().userId == userId &&
                        incoming().keys().hasAll(['userId', 'starId', 'displayName', 'online', 'accountStatus', 'role', 'coins', 'diamonds', 'followersCount', 'followingCount', 'totalGiftsSent', 'totalGiftsReceived', 'preferredLanguage', 'darkModeEnabled', 'createdAt', 'updatedAt']) &&
-                       incoming().keys().hasOnly(['userId', 'starId', 'displayName', 'username', 'gender', 'userLevel', 'hostVerified', 'faceVerified', 'hostPhoneVerified', 'originalLivePhotoUrl', 'hostCityCountry', 'bio', 'avatarUrl', 'galleryPhotos', 'online', 'accountStatus', 'role', 'agencyId', 'coins', 'diamonds', 'followersCount', 'followingCount', 'totalGiftsSent', 'totalGiftsReceived', 'preferredLanguage', 'darkModeEnabled', 'dailyLiveMinutes', 'dailyPartyMinutes', 'lastRewardDate', 'lastLiveRewardClaimDate', 'lastPartyRewardClaimDate', 'lastPkRewardClaimDate', 'todayTaskCoins', 'weeklyTaskCoins', 'monthlyLiveMinutes', 'activeLiveMonthsCompleted', 'referredByUserId', 'referredByStarId', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'starId', 'displayName', 'username', 'gender', 'userLevel', 'hostVerified', 'faceVerified', 'hostPhoneVerified', 'originalLivePhotoUrl', 'hostCityCountry', 'bio', 'avatarUrl', 'galleryPhotos', 'online', 'accountStatus', 'role', 'agencyId', 'coins', 'diamonds', 'followersCount', 'followingCount', 'totalGiftsSent', 'totalGiftsReceived', 'preferredLanguage', 'darkModeEnabled', 'dailyLiveMinutes', 'dailyPartyMinutes', 'lastRewardDate', 'lastLiveRewardClaimDate', 'lastPartyRewardClaimDate', 'lastPkRewardClaimDate', 'todayTaskCoins', 'weeklyTaskCoins', 'monthlyLiveMinutes', 'activeLiveMonthsCompleted', 'referredByUserId', 'referredByStarId', 'xpPoints', 'unlockedGiftIds', 'luckyPlaysCount', 'luckyTotalWonCoins', 'dailyLuckyGiftSpentCoins', 'lastLuckyTaskClaimDate', 'bagGiftCounts', 'ownedShopItemIds', 'equippedRideId', 'equippedFrameId', 'createdAt', 'updatedAt']) &&
                        isValidUserProfile(incoming()) && (
                          isAdmin() ||
                          (isOwner(userId) &&
@@ -463,52 +551,21 @@ service cloud.firestore {
                           incoming().followersCount == 0 &&
                           incoming().followingCount == 0 &&
                           incoming().totalGiftsSent == 0 &&
-                          incoming().totalGiftsReceived == 0)
+                          incoming().totalGiftsReceived == 0 &&
+                          (!('bagGiftCounts' in incoming()) || incoming().bagGiftCounts.size() == 0) &&
+                          (!('ownedShopItemIds' in incoming()) || incoming().ownedShopItemIds.size() == 0))
                        );
 
-      allow update: if isSignedIn() && isValidId(userId) && isValidUserProfile(incoming()) &&
+      allow update: if isSignedIn() && isValidId(userId) &&
                        incoming().userId == existing().userId &&
-                       (isAdmin() || incoming().starId == existing().starId) &&
                        incoming().createdAt == existing().createdAt && (
-                         isAdmin() ||
-                         // Action: Owner profile/host-verification/presence/preferences edit (cannot self-escalate userLevel)
-                         (isOwner(userId) &&
-                          incoming().accountStatus == existing().accountStatus &&
-                          incoming().role == existing().role &&
-                          incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'username', 'gender', 'hostVerified', 'faceVerified', 'hostPhoneVerified', 'originalLivePhotoUrl', 'hostCityCountry', 'bio', 'avatarUrl', 'galleryPhotos', 'online', 'preferredLanguage', 'darkModeEnabled', 'updatedAt'])) ||
-                         // Action: Owner joins or creates agency
-                         (isOwner(userId) &&
-                          incoming().accountStatus == existing().accountStatus &&
-                          incoming().role in ['HOST', 'AGENCY_OWNER'] &&
-                          incoming().diff(existing()).affectedKeys().hasOnly(['role', 'agencyId', 'updatedAt'])) ||
-                         // Action: Owner wallet spend/recharge/withdrawal/game/reward claim adjustment
-                         (isOwner(userId) &&
-                          incoming().accountStatus == existing().accountStatus &&
-                          incoming().role == existing().role &&
-                          incoming().diff(existing()).affectedKeys().hasOnly(['coins', 'diamonds', 'totalGiftsSent', 'followingCount', 'todayTaskCoins', 'weeklyTaskCoins', 'lastRewardDate', 'lastLiveRewardClaimDate', 'lastPartyRewardClaimDate', 'lastPkRewardClaimDate', 'updatedAt'])) ||
-                         // Action: Owner live/party streaming timer progress update
-                         (isOwner(userId) &&
-                          incoming().accountStatus == existing().accountStatus &&
-                          incoming().role == existing().role &&
-                          incoming().diff(existing()).affectedKeys().hasOnly(['dailyLiveMinutes', 'dailyPartyMinutes', 'lastRewardDate', 'monthlyLiveMinutes', 'activeLiveMonthsCompleted', 'updatedAt'])) ||
-                         // Action: Owner binds one-time referral invite link
-                         (isOwner(userId) &&
-                          incoming().accountStatus == existing().accountStatus &&
-                          incoming().role == existing().role &&
-                          (!('referredByUserId' in existing()) || existing().referredByUserId == '') &&
-                          incoming().referredByUserId != userId &&
-                          incoming().diff(existing()).affectedKeys().hasOnly(['referredByUserId', 'referredByStarId', 'updatedAt'])) ||
-                         // Action: Gift receipt by host (bounded single gift increment)
-                         (existing().accountStatus == 'ACTIVE' &&
-                          incoming().diamonds > existing().diamonds &&
-                          incoming().diamonds - existing().diamonds <= 500000 &&
-                          incoming().totalGiftsReceived == existing().totalGiftsReceived + 1 &&
-                          incoming().diff(existing()).affectedKeys().hasOnly(['diamonds', 'totalGiftsReceived', 'updatedAt'])) ||
-                         // Action: Follow/Unfollow counter delta (+/- 1)
-                         (existing().accountStatus == 'ACTIVE' &&
-                          (incoming().followersCount == existing().followersCount + 1 || incoming().followersCount == existing().followersCount - 1) &&
-                          incoming().diff(existing()).affectedKeys().hasOnly(['followersCount', 'updatedAt']))
-                       );
+                         isAdmin() || (
+                           incoming().starId == existing().starId && (
+                             isOwnerUserUpdate(userId) ||
+                             isCounterUserUpdate()
+                           )
+                         )
+                       ) && isValidUserProfile(incoming());
 
       allow delete: if isAdmin();
 
@@ -518,6 +575,14 @@ service cloud.firestore {
                                  incoming().userId == userId &&
                                  isValidUserPrivateInfo(incoming());
         allow delete: if isAdmin();
+      }
+
+      match /lucky_plays/{playId} {
+        allow get, list: if (isOwner(userId) || isAdmin()) && isValidId(userId);
+        allow create: if isOwner(userId) && isValidId(userId) && isValidId(playId) &&
+                         incoming().userId == userId &&
+                         isValidLuckyPlayRecord(incoming());
+        allow update, delete: if isAdmin();
       }
     }
 

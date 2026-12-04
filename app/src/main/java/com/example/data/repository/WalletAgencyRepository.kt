@@ -11,6 +11,7 @@ import com.example.data.model.PlatformSettings
 import com.example.data.model.PromoBanner
 import com.example.data.model.RechargePackage
 import com.example.data.model.ReferralRecord
+import com.example.data.model.ShopItem
 import com.example.data.model.UserProfile
 import com.example.data.model.VirtualGift
 import com.example.data.model.WalletTransaction
@@ -197,7 +198,13 @@ class WalletAgencyRepository(
             require(cleanScreenshot.isNotBlank()) { "Please attach your payment screenshot" }
 
             val holderName = settings.depositHolderName.trim().ifBlank { "Nash" }.take(60)
-            val receiverAccount = when (cleanMethod) {
+            val receiverMerchantId = when (cleanMethod) {
+                "JazzCash" -> settings.depositJazzCashMerchantId.trim()
+                "EasyPaisa" -> settings.depositEasyPaisaMerchantId.trim()
+                "Bank Account" -> settings.depositBankMerchantId.trim()
+                else -> ""
+            }.take(80)
+            val rawAccount = when (cleanMethod) {
                 "JazzCash" -> settings.depositJazzCashNumber.trim()
                 "EasyPaisa" -> settings.depositEasyPaisaNumber.trim()
                 "Binance USDT" -> if (settings.depositBinanceUsdtNetwork.isNotBlank() && settings.depositBinanceUsdtAddress.isNotBlank()) {
@@ -211,8 +218,13 @@ class WalletAgencyRepository(
                     settings.depositBankAccountNumber.trim()
                 }
             }.take(120)
+            val receiverAccount = when {
+                rawAccount.isNotBlank() -> rawAccount
+                receiverMerchantId.isNotBlank() -> "Merchant ID: $receiverMerchantId"
+                else -> ""
+            }.take(120)
             require(receiverAccount.length >= 3) {
-                "Deposit wallet for $cleanMethod ($holderName) is not configured yet by Admin."
+                "Deposit wallet or Merchant ID for $cleanMethod ($holderName) is not configured yet by Admin."
             }
 
             val amountInr = ((pkg.priceUsd / 0.99) * 300.0).roundToInt().toLong().coerceAtLeast(1L)
@@ -231,6 +243,7 @@ class WalletAgencyRepository(
                     "paymentMethod" to cleanMethod,
                     "receiverName" to holderName,
                     "receiverAccount" to receiverAccount,
+                    "receiverMerchantId" to receiverMerchantId,
                     "cidNumber" to cleanCid,
                     "senderPhone" to cleanPhone,
                     "screenshotUrl" to cleanScreenshot,
@@ -840,6 +853,167 @@ class WalletAgencyRepository(
             throw e
         } catch (e: Exception) {
             handleFirestoreError(e, OperationType.WRITE, path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun purchaseShopItem(
+        currentUser: UserProfile,
+        item: ShopItem,
+        targetRecipient: UserProfile? = null,
+        equipImmediately: Boolean = true,
+        settings: PlatformSettings = PlatformSettings()
+    ): Result<String> {
+        val uid = try {
+            requireUserId()
+        } catch (e: Exception) {
+            return Result.failure(e)
+        }
+        val path = "users/$uid"
+        return try {
+            require(settings.shopEnabled) { "VIP Shop is currently paused by Admin." }
+            val recipientUid = targetRecipient?.userId?.takeIf { it.isNotBlank() } ?: uid
+            val isGift = recipientUid != uid
+            val recipientName = (targetRecipient?.displayName?.ifBlank { "Host" } ?: currentUser.displayName.ifBlank { "Host" }).take(60)
+            val buyerRef = db.collection("users").document(uid)
+            val recipientRef = db.collection("users").document(recipientUid)
+            val txRef = db.collection("transactions").document()
+            val notifRef = db.collection("notifications").document()
+
+            val resultLabel = db.runTransaction { tx ->
+                val buyerSnap = tx.get(buyerRef)
+                require(buyerSnap.exists()) { "User profile not found" }
+                val recipientSnap = if (isGift) tx.get(recipientRef) else buyerSnap
+                require(recipientSnap.exists()) { "Recipient profile not found" }
+
+                val buyerCoins = buyerSnap.getLong("coins") ?: 0L
+                val existingOwned = (recipientSnap.get("ownedShopItemIds") as? List<*>)
+                    ?.mapNotNull { it as? String }
+                    .orEmpty()
+
+                if (!isGift && item.id in existingOwned) {
+                    val equipField = if (item.category == "RIDE") "equippedRideId" else "equippedFrameId"
+                    tx.update(
+                        buyerRef,
+                        mapOf(
+                            equipField to item.id,
+                            "updatedAt" to FieldValue.serverTimestamp()
+                        )
+                    )
+                    return@runTransaction "Equipped ${item.name}!"
+                }
+
+                if (isGift) {
+                    require(item.id !in existingOwned) { "$recipientName already owns ${item.name}!" }
+                }
+                require(buyerCoins >= item.coinPrice) {
+                    "Need ${item.coinPrice} coins for ${item.name}. Please recharge!"
+                }
+
+                val nextCoins = (buyerCoins - item.coinPrice).coerceAtLeast(0L)
+                val buyerUpdate = mutableMapOf<String, Any>(
+                    "coins" to nextCoins,
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+                val equipField = if (item.category == "RIDE") "equippedRideId" else "equippedFrameId"
+
+                if (!isGift) {
+                    val updatedOwned = (existingOwned + item.id).distinct().take(50)
+                    buyerUpdate["ownedShopItemIds"] = updatedOwned
+                    if (equipImmediately) {
+                        buyerUpdate[equipField] = item.id
+                    }
+                    tx.update(buyerRef, buyerUpdate)
+                } else {
+                    tx.update(buyerRef, buyerUpdate)
+                    val updatedRecipientOwned = (existingOwned + item.id).distinct().take(50)
+                    tx.update(
+                        recipientRef,
+                        mapOf(
+                            "ownedShopItemIds" to updatedRecipientOwned,
+                            "updatedAt" to FieldValue.serverTimestamp()
+                        )
+                    )
+                }
+
+                tx.set(
+                    txRef,
+                    mapOf(
+                        "userId" to uid,
+                        "counterpartyId" to recipientUid,
+                        "roomId" to "",
+                        "type" to if (isGift) "SHOP_GIFT" else "SHOP_PURCHASE",
+                        "coinsDelta" to -item.coinPrice,
+                        "diamondsDelta" to 0L,
+                        "amountUsd" to 0.0,
+                        "description" to if (isGift) {
+                            "Gifted ${item.name} (${item.category}) to $recipientName"
+                        } else {
+                            "Bought ${item.name} (${item.category})"
+                        }.take(200),
+                        "status" to "COMPLETED",
+                        "createdAt" to FieldValue.serverTimestamp()
+                    )
+                )
+
+                if (isGift) {
+                    tx.set(
+                        notifRef,
+                        mapOf(
+                            "recipientId" to recipientUid,
+                            "title" to "VIP Shop Gift Received!",
+                            "body" to "${currentUser.displayName.ifBlank { "A Fan" }} gifted you ${item.name}! Open Shop to equip it.",
+                            "category" to "SHOP",
+                            "read" to false,
+                            "createdAt" to FieldValue.serverTimestamp()
+                        )
+                    )
+                }
+
+                if (isGift) {
+                    "Gifted ${item.name} to $recipientName!"
+                } else {
+                    "Purchased & equipped ${item.name}!"
+                }
+            }.await()
+
+            Result.success(resultLabel)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.WRITE, path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun equipShopItem(
+        currentUser: UserProfile,
+        item: ShopItem,
+        unequip: Boolean = false
+    ): Result<String> {
+        val uid = try {
+            requireUserId()
+        } catch (e: Exception) {
+            return Result.failure(e)
+        }
+        val path = "users/$uid"
+        return try {
+            if (!unequip) {
+                require(item.id in currentUser.ownedShopItemIds) { "Buy ${item.name} first to equip it." }
+            }
+            val field = if (item.category == "RIDE") "equippedRideId" else "equippedFrameId"
+            val value = if (unequip) "" else item.id
+            db.collection("users").document(uid).update(
+                mapOf(
+                    field to value,
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            ).await()
+            Result.success(if (unequip) "Unequipped ${item.name}" else "Equipped ${item.name}!")
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, path)
             Result.failure(e)
         }
     }

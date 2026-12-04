@@ -2,6 +2,7 @@ package com.example.ui.screens
 
 import android.content.Context
 import android.net.Uri
+import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -118,6 +119,47 @@ private fun receiverWalletForMethod(settings: PlatformSettings, method: String):
         "Binance USDT" -> settings.depositBinanceUsdtAddress.trim()
         else -> ""
     }
+}
+
+private fun receiverMerchantIdForMethod(settings: PlatformSettings, method: String): String {
+    return when (method) {
+        "JazzCash" -> settings.depositJazzCashMerchantId.trim()
+        "EasyPaisa" -> settings.depositEasyPaisaMerchantId.trim()
+        "Bank Account" -> settings.depositBankMerchantId.trim()
+        else -> ""
+    }
+}
+
+private fun launchMerchantPaymentApp(
+    context: Context,
+    method: String,
+    merchantId: String,
+    accountNumber: String,
+    copyToClipboard: (String) -> Unit
+) {
+    val payTarget = merchantId.ifBlank { accountNumber }
+    if (payTarget.isNotBlank()) {
+        copyToClipboard(payTarget)
+    }
+    val candidatePackages = when (method) {
+        "JazzCash" -> listOf("com.techlogix.mobilinkcustomer")
+        "EasyPaisa" -> listOf("pk.com.telenor.microfinancebank", "com.telenor.easypaisa")
+        else -> emptyList()
+    }
+    val launchIntent = candidatePackages.firstNotNullOfOrNull { pkg ->
+        context.packageManager.getLaunchIntentForPackage(pkg)
+    }
+    if (launchIntent != null) {
+        context.startActivity(launchIntent)
+    }
+    val msg = if (merchantId.isNotBlank()) {
+        "Merchant ID ($merchantId) copied! Complete payment in $method & submit CID/Screenshot."
+    } else if (accountNumber.isNotBlank()) {
+        "Account ($accountNumber) copied! Complete payment in $method & submit CID/Screenshot."
+    } else {
+        "$method Merchant ID or account not configured yet by Admin."
+    }
+    Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -299,43 +341,121 @@ fun WalletScreen(
                                     }
 
                                     val activeWalletNum = receiverWalletForMethod(platformSettings, selectedDepositMethod)
+                                    val activeMerchantId = receiverMerchantIdForMethod(platformSettings, selectedDepositMethod)
+                                    val hasConfiguredDestination = activeWalletNum.isNotBlank() || activeMerchantId.isNotBlank()
                                     Surface(
                                         color = MaterialTheme.colorScheme.surface.copy(alpha = 0.7f),
                                         shape = RoundedCornerShape(10.dp),
                                         modifier = Modifier.fillMaxWidth()
                                     ) {
-                                        Row(
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                        Column(
+                                            verticalArrangement = Arrangement.spacedBy(8.dp),
                                             modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
                                         ) {
-                                            Column(modifier = Modifier.weight(1f)) {
-                                                val methodTitle = when {
-                                                    selectedDepositMethod == "Bank Account" && platformSettings.depositBankName.isNotBlank() ->
-                                                        "Bank (${platformSettings.depositBankName})"
-                                                    selectedDepositMethod == "Binance USDT" ->
-                                                        "Binance USDT (${platformSettings.depositBinanceUsdtNetwork.ifBlank { "TRC20" }})"
-                                                    else -> selectedDepositMethod
+                                            Row(
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.SpaceBetween,
+                                                modifier = Modifier.fillMaxWidth()
+                                            ) {
+                                                Column(modifier = Modifier.weight(1f)) {
+                                                    val methodTitle = when {
+                                                        selectedDepositMethod == "Bank Account" && platformSettings.depositBankName.isNotBlank() ->
+                                                            "Bank (${platformSettings.depositBankName})"
+                                                        selectedDepositMethod == "Binance USDT" ->
+                                                            "Binance USDT (${platformSettings.depositBinanceUsdtNetwork.ifBlank { "TRC20" }})"
+                                                        else -> selectedDepositMethod
+                                                    }
+                                                    Text(
+                                                        text = "$methodTitle • Holder: $holderName",
+                                                        style = MaterialTheme.typography.labelMedium,
+                                                        color = StarGold,
+                                                        fontWeight = FontWeight.Bold
+                                                    )
+                                                    Text(
+                                                        text = when {
+                                                            activeWalletNum.isNotBlank() -> activeWalletNum
+                                                            activeMerchantId.isNotBlank() -> "Pay via Merchant ID below"
+                                                            else -> "Wallet/Merchant ID not added yet ($holderName)"
+                                                        },
+                                                        style = MaterialTheme.typography.titleSmall,
+                                                        fontWeight = FontWeight.Bold,
+                                                        color = if (hasConfiguredDestination) EmeraldLive else CoralPulse
+                                                    )
                                                 }
-                                                Text(
-                                                    text = "$methodTitle • Holder: $holderName",
-                                                    style = MaterialTheme.typography.labelMedium,
-                                                    color = StarGold,
-                                                    fontWeight = FontWeight.Bold
-                                                )
-                                                Text(
-                                                    text = if (activeWalletNum.isNotBlank()) activeWalletNum else "Wallet not added yet by Admin ($holderName)",
-                                                    style = MaterialTheme.typography.titleSmall,
-                                                    fontWeight = FontWeight.Bold,
-                                                    color = if (activeWalletNum.isNotBlank()) EmeraldLive else CoralPulse
-                                                )
+                                                if (activeWalletNum.isNotBlank()) {
+                                                    IconButton(
+                                                        onClick = { clipboard.setText(AnnotatedString(activeWalletNum)) },
+                                                        modifier = Modifier.testTag("copy_deposit_wallet_button")
+                                                    ) {
+                                                        Icon(Icons.Filled.ContentCopy, contentDescription = "Copy wallet address or number", tint = CyanGlow)
+                                                    }
+                                                }
                                             }
-                                            if (activeWalletNum.isNotBlank()) {
-                                                IconButton(
-                                                    onClick = { clipboard.setText(AnnotatedString(activeWalletNum)) },
-                                                    modifier = Modifier.testTag("copy_deposit_wallet_button")
+
+                                            if (activeMerchantId.isNotBlank()) {
+                                                Surface(
+                                                    color = StarGold.copy(alpha = 0.14f),
+                                                    shape = RoundedCornerShape(8.dp),
+                                                    modifier = Modifier
+                                                        .fillMaxWidth()
+                                                        .border(1.dp, StarGold.copy(alpha = 0.45f), RoundedCornerShape(8.dp))
                                                 ) {
-                                                    Icon(Icons.Filled.ContentCopy, contentDescription = "Copy wallet address or number", tint = CyanGlow)
+                                                    Row(
+                                                        verticalAlignment = Alignment.CenterVertically,
+                                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                                                    ) {
+                                                        Column(modifier = Modifier.weight(1f)) {
+                                                            Text(
+                                                                text = "MERCHANT ID / TILL ID",
+                                                                style = MaterialTheme.typography.labelSmall,
+                                                                color = StarGold,
+                                                                fontWeight = FontWeight.ExtraBold
+                                                            )
+                                                            Text(
+                                                                text = activeMerchantId,
+                                                                style = MaterialTheme.typography.titleSmall,
+                                                                color = Color.White,
+                                                                fontWeight = FontWeight.ExtraBold
+                                                            )
+                                                        }
+                                                        IconButton(
+                                                            onClick = { clipboard.setText(AnnotatedString(activeMerchantId)) },
+                                                            modifier = Modifier.testTag("copy_deposit_merchant_id_button")
+                                                        ) {
+                                                            Icon(Icons.Filled.ContentCopy, contentDescription = "Copy Merchant ID", tint = StarGold)
+                                                        }
+                                                    }
+                                                }
+                                            }
+
+                                            if (selectedDepositMethod != "Binance USDT" && hasConfiguredDestination) {
+                                                OutlinedButton(
+                                                    onClick = {
+                                                        launchMerchantPaymentApp(
+                                                            context = context,
+                                                            method = selectedDepositMethod,
+                                                            merchantId = activeMerchantId,
+                                                            accountNumber = activeWalletNum,
+                                                            copyToClipboard = { text -> clipboard.setText(AnnotatedString(text)) }
+                                                        )
+                                                    },
+                                                    shape = RoundedCornerShape(10.dp),
+                                                    modifier = Modifier
+                                                        .fillMaxWidth()
+                                                        .testTag("wallet_pay_via_merchant_app_button")
+                                                ) {
+                                                    Icon(Icons.Filled.PhoneAndroid, contentDescription = null, tint = CyanGlow, modifier = Modifier.size(16.dp))
+                                                    Spacer(modifier = Modifier.width(6.dp))
+                                                    Text(
+                                                        text = if (activeMerchantId.isNotBlank()) {
+                                                            "Pay via $selectedDepositMethod Merchant ID"
+                                                        } else {
+                                                            "Open $selectedDepositMethod to Pay"
+                                                        },
+                                                        color = CyanGlow,
+                                                        fontWeight = FontWeight.Bold
+                                                    )
                                                 }
                                             }
                                         }
@@ -799,8 +919,10 @@ fun WalletScreen(
         }
 
         val receiverAccount = receiverWalletForMethod(platformSettings, method)
+        val receiverMerchantId = receiverMerchantIdForMethod(platformSettings, method)
+        val hasDestination = receiverAccount.isNotBlank() || receiverMerchantId.isNotBlank()
         val isBinance = method == "Binance USDT"
-        val canSubmit = receiverAccount.isNotBlank() &&
+        val canSubmit = hasDestination &&
             cidNumber.trim().length >= 3 &&
             (if (isBinance) senderPhone.trim().length >= 4 else senderPhone.filter { it.isDigit() }.length >= 10) &&
             screenshotUri.isNotBlank()
@@ -842,39 +964,115 @@ fun WalletScreen(
                     }
 
                     Surface(
-                        color = if (receiverAccount.isNotBlank()) EmeraldLive.copy(alpha = 0.14f) else CoralPulse.copy(alpha = 0.14f),
+                        color = if (hasDestination) EmeraldLive.copy(alpha = 0.14f) else CoralPulse.copy(alpha = 0.14f),
                         shape = RoundedCornerShape(12.dp),
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween,
+                        Column(
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
                             modifier = Modifier.padding(12.dp)
                         ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                val methodLabel = when {
-                                    method == "Bank Account" && platformSettings.depositBankName.isNotBlank() ->
-                                        "Bank • ${platformSettings.depositBankName}"
-                                    method == "Binance USDT" ->
-                                        "Binance USDT • ${platformSettings.depositBinanceUsdtNetwork.ifBlank { "TRC20" }}"
-                                    else -> method
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    val methodLabel = when {
+                                        method == "Bank Account" && platformSettings.depositBankName.isNotBlank() ->
+                                            "Bank • ${platformSettings.depositBankName}"
+                                        method == "Binance USDT" ->
+                                            "Binance USDT • ${platformSettings.depositBinanceUsdtNetwork.ifBlank { "TRC20" }}"
+                                        else -> method
+                                    }
+                                    Text(
+                                        text = "Send Payment To $holderName ($methodLabel)",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = if (hasDestination) CyanGlow else CoralPulse,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                    Text(
+                                        text = when {
+                                            receiverAccount.isNotBlank() -> receiverAccount
+                                            receiverMerchantId.isNotBlank() -> "Pay via Merchant ID below"
+                                            else -> "Admin $holderName has not added a $method wallet or Merchant ID yet"
+                                        },
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = if (hasDestination) EmeraldLive else CoralPulse
+                                    )
                                 }
-                                Text(
-                                    text = "Send Payment To $holderName ($methodLabel)",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = if (receiverAccount.isNotBlank()) CyanGlow else CoralPulse,
-                                    fontWeight = FontWeight.Bold
-                                )
-                                Text(
-                                    text = if (receiverAccount.isNotBlank()) receiverAccount else "Admin $holderName has not added a $method wallet yet",
-                                    style = MaterialTheme.typography.titleSmall,
-                                    fontWeight = FontWeight.Bold,
-                                    color = if (receiverAccount.isNotBlank()) EmeraldLive else CoralPulse
-                                )
+                                if (receiverAccount.isNotBlank()) {
+                                    IconButton(onClick = { clipboard.setText(AnnotatedString(receiverAccount)) }) {
+                                        Icon(Icons.Filled.ContentCopy, contentDescription = "Copy account", tint = CyanGlow)
+                                    }
+                                }
                             }
-                            if (receiverAccount.isNotBlank()) {
-                                IconButton(onClick = { clipboard.setText(AnnotatedString(receiverAccount)) }) {
-                                    Icon(Icons.Filled.ContentCopy, contentDescription = "Copy account", tint = CyanGlow)
+
+                            if (receiverMerchantId.isNotBlank()) {
+                                Surface(
+                                    color = StarGold.copy(alpha = 0.16f),
+                                    shape = RoundedCornerShape(10.dp),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .border(1.dp, StarGold.copy(alpha = 0.55f), RoundedCornerShape(10.dp))
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                                    ) {
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(
+                                                text = "$method Merchant ID",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = StarGold,
+                                                fontWeight = FontWeight.ExtraBold
+                                            )
+                                            Text(
+                                                text = receiverMerchantId,
+                                                style = MaterialTheme.typography.titleSmall,
+                                                color = Color.White,
+                                                fontWeight = FontWeight.ExtraBold
+                                            )
+                                        }
+                                        IconButton(
+                                            onClick = { clipboard.setText(AnnotatedString(receiverMerchantId)) },
+                                            modifier = Modifier.testTag("deposit_dialog_copy_merchant_id")
+                                        ) {
+                                            Icon(Icons.Filled.ContentCopy, contentDescription = "Copy Merchant ID", tint = StarGold)
+                                        }
+                                    }
+                                }
+                            }
+
+                            if (!isBinance && hasDestination) {
+                                OutlinedButton(
+                                    onClick = {
+                                        launchMerchantPaymentApp(
+                                            context = context,
+                                            method = method,
+                                            merchantId = receiverMerchantId,
+                                            accountNumber = receiverAccount,
+                                            copyToClipboard = { text -> clipboard.setText(AnnotatedString(text)) }
+                                        )
+                                    },
+                                    shape = RoundedCornerShape(10.dp),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .testTag("deposit_dialog_open_payment_app")
+                                ) {
+                                    Icon(Icons.Filled.PhoneAndroid, contentDescription = null, tint = CyanGlow, modifier = Modifier.size(16.dp))
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text(
+                                        text = if (receiverMerchantId.isNotBlank()) {
+                                            "Copy Merchant ID & Pay in $method"
+                                        } else {
+                                            "Copy Account & Pay in $method"
+                                        },
+                                        color = CyanGlow,
+                                        fontWeight = FontWeight.Bold
+                                    )
                                 }
                             }
                         }
@@ -1038,6 +1236,14 @@ private fun DepositStatusCard(
                     style = MaterialTheme.typography.labelMedium,
                     color = StarGold
                 )
+                if (deposit.receiverMerchantId.isNotBlank()) {
+                    Text(
+                        text = "Merchant ID: ${deposit.receiverMerchantId}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = EmeraldLive,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
                 Text(
                     text = if (deposit.paymentMethod == "Binance USDT") {
                         "TxID: ${deposit.cidNumber} • ID: ${deposit.senderPhone}"

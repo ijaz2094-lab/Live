@@ -8,6 +8,7 @@ import com.example.data.model.AUDIO_ROOM_PRESETS
 import com.example.data.model.AdminActivityLog
 import com.example.data.model.AdminRecord
 import com.example.data.model.Agency
+import com.example.data.model.BUILT_IN_GIFT_CATALOG_ITEMS
 import com.example.data.model.DepositRequest
 import com.example.data.model.LiveRoom
 import com.example.data.model.PlatformSettings
@@ -187,9 +188,12 @@ class AdminRepository(
                         "welcomeCoins" to 250L,
                         "depositHolderName" to "Nash",
                         "depositJazzCashNumber" to "",
+                        "depositJazzCashMerchantId" to "",
                         "depositEasyPaisaNumber" to "",
+                        "depositEasyPaisaMerchantId" to "",
                         "depositBankAccountNumber" to "",
                         "depositBankName" to "",
+                        "depositBankMerchantId" to "",
                         "depositBinanceUsdtAddress" to "",
                         "depositBinanceUsdtNetwork" to "TRC20",
                         "liveHourlyRewardCoins" to 2_000L,
@@ -207,45 +211,61 @@ class AdminRepository(
                         "gamesMaxStakeCoins" to 1000L,
                         "agenciesEnabled" to true,
                         "referralsEnabled" to true,
+                        "luckyPlayEnabled" to true,
+                        "luckyGiftTasksTargetCoins" to 1_000L,
+                        "luckyGiftTasksRewardCoins" to 5_550L,
+                        "luckyMaxMultiplier" to 50L,
+                        "luckyBackGiftEnabled" to true,
+                        "luckyWinChancePercent" to 85L,
+                        "luckyBackGiftChancePercent" to 70L,
+                        "disabledGiftCategories" to emptyList<String>(),
                         "maintenanceMessage" to "Live Star is currently under scheduled maintenance. Please check back shortly.",
                         "updatedAt" to FieldValue.serverTimestamp()
                     )
                 )
-            } else if (configSnap.getLong("usdToInrRate") == null) {
+            } else if (
+                configSnap.getLong("usdToInrRate") == null ||
+                configSnap.getLong("luckyGiftTasksRewardCoins") == null ||
+                configSnap.getLong("luckyWinChancePercent") == null
+            ) {
                 hasWrites = true
                 batch.update(
                     configRef,
                     mapOf(
-                        "minWithdrawalDiamonds" to 100_000L,
-                        "maxWithdrawalDiamonds" to 100_000L,
-                        "usdToInrRate" to 270L,
-                        "withdrawalFeeUsd" to 1.0,
+                        "minWithdrawalDiamonds" to (configSnap.getLong("minWithdrawalDiamonds") ?: 100_000L),
+                        "maxWithdrawalDiamonds" to (configSnap.getLong("maxWithdrawalDiamonds") ?: 100_000L),
+                        "usdToInrRate" to (configSnap.getLong("usdToInrRate") ?: 270L),
+                        "withdrawalFeeUsd" to (configSnap.getDouble("withdrawalFeeUsd") ?: 1.0),
+                        "luckyPlayEnabled" to (configSnap.getBoolean("luckyPlayEnabled") ?: true),
+                        "luckyGiftTasksTargetCoins" to (configSnap.getLong("luckyGiftTasksTargetCoins") ?: 1_000L),
+                        "luckyGiftTasksRewardCoins" to (configSnap.getLong("luckyGiftTasksRewardCoins") ?: 5_550L),
+                        "luckyMaxMultiplier" to (configSnap.getLong("luckyMaxMultiplier") ?: 50L),
+                        "luckyBackGiftEnabled" to (configSnap.getBoolean("luckyBackGiftEnabled") ?: true),
+                        "luckyWinChancePercent" to (configSnap.getLong("luckyWinChancePercent") ?: 85L),
+                        "luckyBackGiftChancePercent" to (configSnap.getLong("luckyBackGiftChancePercent") ?: 70L),
+                        "disabledGiftCategories" to ((configSnap.get("disabledGiftCategories") as? List<*>)?.filterIsInstance<String>() ?: emptyList()),
                         "updatedAt" to FieldValue.serverTimestamp()
                     )
                 )
             }
 
-            val giftsEmpty = db.collection("gifts").limit(1).get().await().isEmpty
-            if (giftsEmpty) {
+            val existingGiftsSnap = db.collection("gifts").get().await()
+            val existingGiftIds = existingGiftsSnap.documents.map { it.id }.toSet()
+            val missingCatalog = BUILT_IN_GIFT_CATALOG_ITEMS.filter { it.id !in existingGiftIds }
+            if (missingCatalog.isNotEmpty()) {
                 hasWrites = true
-                val starterGifts = listOf(
-                    Triple("Star Rose", 10L, "rose") to "Classic",
-                    Triple("Love Heart", 50L, "heart") to "Classic",
-                    Triple("Golden Crown", 200L, "crown") to "Luxury",
-                    Triple("Neon Rocket", 500L, "rocket") to "Luxury",
-                    Triple("Star Castle", 1500L, "castle") to "VIP",
-                    Triple("Galaxy Star", 5000L, "coin") to "VIP"
-                )
-                starterGifts.forEach { (triple, cat) ->
-                    val (name, price, icon) = triple
+                missingCatalog.forEach { gift ->
                     batch.set(
-                        db.collection("gifts").document(),
+                        db.collection("gifts").document(gift.id),
                         mapOf(
-                            "name" to name,
-                            "category" to cat,
-                            "coinPrice" to price,
-                            "diamondValue" to (price * 8L / 10L).coerceAtLeast(1L),
-                            "iconKey" to icon,
+                            "name" to gift.name,
+                            "category" to gift.category,
+                            "coinPrice" to gift.coinPrice,
+                            "diamondValue" to gift.diamondValue,
+                            "iconKey" to gift.iconKey,
+                            "luckyReturnEnabled" to gift.luckyReturnEnabled,
+                            "unlit" to gift.unlit,
+                            "sortOrder" to gift.sortOrder,
                             "active" to true,
                             "createdAt" to FieldValue.serverTimestamp(),
                             "updatedAt" to FieldValue.serverTimestamp()
@@ -630,12 +650,16 @@ class AdminRepository(
         coinPrice: Long,
         diamondValue: Long,
         iconKey: String,
-        active: Boolean
+        active: Boolean,
+        luckyReturnEnabled: Boolean = false,
+        unlit: Boolean = false,
+        sortOrder: Long = 0L
     ): Result<Unit> {
         val path = "gifts"
         return try {
             requireAdminUser()
             val ref = if (giftId.isNullOrBlank()) db.collection("gifts").document() else db.collection("gifts").document(giftId)
+            val isLucky = luckyReturnEnabled || category.equals("Lucky", ignoreCase = true) || category.equals("Lucky Play", ignoreCase = true)
             if (giftId.isNullOrBlank()) {
                 ref.set(
                     mapOf(
@@ -644,6 +668,9 @@ class AdminRepository(
                         "coinPrice" to coinPrice.coerceAtLeast(1L),
                         "diamondValue" to diamondValue.coerceAtLeast(1L),
                         "iconKey" to iconKey.take(40),
+                        "luckyReturnEnabled" to isLucky,
+                        "unlit" to unlit,
+                        "sortOrder" to sortOrder.coerceAtLeast(0L),
                         "active" to active,
                         "createdAt" to FieldValue.serverTimestamp(),
                         "updatedAt" to FieldValue.serverTimestamp()
@@ -657,6 +684,9 @@ class AdminRepository(
                         "coinPrice" to coinPrice.coerceAtLeast(1L),
                         "diamondValue" to diamondValue.coerceAtLeast(1L),
                         "iconKey" to iconKey.take(40),
+                        "luckyReturnEnabled" to isLucky,
+                        "unlit" to unlit,
+                        "sortOrder" to sortOrder.coerceAtLeast(0L),
                         "active" to active,
                         "updatedAt" to FieldValue.serverTimestamp()
                     )
@@ -1153,9 +1183,12 @@ class AdminRepository(
                     "welcomeCoins" to settings.welcomeCoins.coerceIn(0L, 100000L),
                     "depositHolderName" to holder,
                     "depositJazzCashNumber" to settings.depositJazzCashNumber.trim().take(40),
+                    "depositJazzCashMerchantId" to settings.depositJazzCashMerchantId.trim().take(80),
                     "depositEasyPaisaNumber" to settings.depositEasyPaisaNumber.trim().take(40),
+                    "depositEasyPaisaMerchantId" to settings.depositEasyPaisaMerchantId.trim().take(80),
                     "depositBankAccountNumber" to settings.depositBankAccountNumber.trim().take(80),
                     "depositBankName" to settings.depositBankName.trim().take(80),
+                    "depositBankMerchantId" to settings.depositBankMerchantId.trim().take(80),
                     "depositBinanceUsdtAddress" to settings.depositBinanceUsdtAddress.trim().take(120),
                     "depositBinanceUsdtNetwork" to settings.depositBinanceUsdtNetwork.trim().ifBlank { "TRC20" }.take(30),
                     "liveHourlyRewardCoins" to settings.liveHourlyRewardCoins.coerceIn(0L, 100_000L),
@@ -1173,6 +1206,15 @@ class AdminRepository(
                     "gamesMaxStakeCoins" to settings.gamesMaxStakeCoins.coerceAtLeast(settings.gamesMinStakeCoins.coerceIn(1L, 100_000L)).coerceAtMost(1_000_000L),
                     "agenciesEnabled" to settings.agenciesEnabled,
                     "referralsEnabled" to settings.referralsEnabled,
+                    "luckyPlayEnabled" to settings.luckyPlayEnabled,
+                    "luckyGiftTasksTargetCoins" to settings.luckyGiftTasksTargetCoins.coerceIn(100L, 1_000_000L),
+                    "luckyGiftTasksRewardCoins" to settings.luckyGiftTasksRewardCoins.coerceIn(10L, 1_000_000L),
+                    "luckyMaxMultiplier" to settings.luckyMaxMultiplier.coerceIn(2L, 500L),
+                    "luckyBackGiftEnabled" to settings.luckyBackGiftEnabled,
+                    "luckyWinChancePercent" to settings.luckyWinChancePercent.coerceIn(1L, 100L),
+                    "luckyBackGiftChancePercent" to settings.luckyBackGiftChancePercent.coerceIn(0L, 100L),
+                    "shopEnabled" to settings.shopEnabled,
+                    "disabledGiftCategories" to settings.disabledGiftCategories.map { it.take(30) }.take(15),
                     "maintenanceMessage" to settings.maintenanceMessage.trim().ifBlank {
                         "Live Star is currently under scheduled maintenance. Please check back shortly."
                     }.take(300),

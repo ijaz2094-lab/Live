@@ -1604,4 +1604,704 @@ test("Super Admin full platform control: users CRUD, rooms/gifts/tickets delete,
   await assertSucceeds(adminDb.collection("agencies").doc("ag_admin_1").delete());
 });
 
+test("Lucky Play return gifting, auto-record logs, Gift Gallery, daily 5,550 task, and admin Lucky controls work securely", async () => {
+  const adminDb = testEnv.authenticatedContext(ADMIN_UID, { email: ADMIN_EMAIL, email_verified: true }).firestore();
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID, { email: "alice@example.com", email_verified: true }).firestore();
+  const bobDb = testEnv.authenticatedContext(BOB_UID, { email: "bob@example.com", email_verified: true }).firestore();
+  const now = new Date(Date.now() - 2000);
+
+  await assertSucceeds(aliceDb.collection("users").doc(ALICE_UID).set(validUserPayload(ALICE_UID)));
+  await assertSucceeds(bobDb.collection("users").doc(BOB_UID).set({
+    ...validUserPayload(BOB_UID),
+    coins: 10000,
+  }));
+
+  // Admin creates Lucky gift & saves Lucky Play platform settings
+  await assertSucceeds(
+    adminDb.collection("gifts").doc("lucky_pop_pass").set({
+      name: "Pop Pass",
+      category: "Lucky",
+      coinPrice: 100,
+      diamondValue: 80,
+      iconKey: "pop_pass",
+      active: true,
+      luckyReturnEnabled: true,
+      unlit: false,
+      sortOrder: 1,
+      createdAt: now,
+      updatedAt: now,
+    })
+  );
+
+  await assertSucceeds(
+    adminDb.collection("platform_settings").doc("config").set({
+      defaultAgencyCommissionPercent: 10,
+      platformFeePercent: 20,
+      minWithdrawalDiamonds: 100000,
+      maxWithdrawalDiamonds: 5000000,
+      usdToInrRate: 270,
+      withdrawalFeeUsd: 1.0,
+      paymentGatewayLabel: "JazzCash • EasyPaisa • Bank • Binance USDT",
+      paymentGatewayEnabled: true,
+      maintenanceMode: false,
+      welcomeCoins: 250,
+      luckyPlayEnabled: true,
+      luckyGiftTasksTargetCoins: 10000,
+      luckyGiftTasksRewardCoins: 5550,
+      luckyMaxMultiplier: 50,
+      updatedAt: now,
+    })
+  );
+
+  // Host creates live room
+  await assertSucceeds(
+    aliceDb.collection("live_rooms").doc("lucky_room_1").set({
+      hostId: ALICE_UID,
+      hostName: "Roop shehzadi",
+      hostStarId: "LS-ALICE1",
+      title: "Lucky Gift Party",
+      category: "Music",
+      coverKey: "stage",
+      roomType: "LIVE",
+      status: "LIVE",
+      viewerCount: 2,
+      totalDiamondsEarned: 0,
+      maxGuestSeats: 4,
+      mutedUserIds: [],
+      blockedUserIds: [],
+      moderatorIds: [],
+      startedAt: now,
+      updatedAt: now,
+    })
+  );
+
+  // Bob sends 10x Pop Pass (1,000 coins) & gets 2,000 return coins (+1,000 net), gains XP, unlocks gallery item, and credits Alice diamonds
+  await assertSucceeds(
+    bobDb.collection("users").doc(BOB_UID).update({
+      coins: 11000,
+      totalGiftsSent: 10,
+      xpPoints: 1000,
+      unlockedGiftIds: ["lucky_pop_pass"],
+      luckyPlaysCount: 1,
+      luckyTotalWonCoins: 2000,
+      dailyLuckyGiftSpentCoins: 1000,
+      lastRewardDate: "2026-12-03",
+      updatedAt: new Date(Date.now() - 1000),
+    })
+  );
+
+  await assertSucceeds(
+    bobDb.collection("users").doc(ALICE_UID).update({
+      diamonds: 800,
+      totalGiftsReceived: 1,
+      updatedAt: new Date(Date.now() - 950),
+    })
+  );
+
+  await assertSucceeds(
+    bobDb.collection("live_rooms").doc("lucky_room_1").collection("messages").doc("lucky_msg_1").set({
+      roomId: "lucky_room_1",
+      senderId: BOB_UID,
+      senderName: "Bob",
+      senderStarId: "LS-BOB_VI",
+      text: "Sent 10x Pop Pass • Lucky Play WON +2000 Coins (2x)!",
+      messageType: "GIFT",
+      giftId: "lucky_pop_pass",
+      giftName: "Pop Pass",
+      giftCoins: 1000,
+      giftCount: 10,
+      luckyReturnCoins: 2000,
+      luckyMultiplierLabel: "2x",
+      recipientId: ALICE_UID,
+      recipientName: "Roop shehzadi",
+      createdAt: new Date(Date.now() - 900),
+    })
+  );
+
+  await assertSucceeds(
+    bobDb.collection("transactions").doc("tx_lucky_reward_1").set({
+      userId: BOB_UID,
+      type: "LUCKY_GIFT_REWARD",
+      coinsDelta: 2000,
+      diamondsDelta: 0,
+      amountUsd: 0,
+      description: "Lucky Play 2x reward from 10x Pop Pass",
+      status: "COMPLETED",
+      createdAt: now,
+    })
+  );
+
+  // Auto-record log inside users/{uid}/lucky_plays/{playId}
+  await assertSucceeds(
+    bobDb.collection("users").doc(BOB_UID).collection("lucky_plays").doc("play_1").set({
+      userId: BOB_UID,
+      roomId: "lucky_room_1",
+      roomTitle: "Lucky Gift Party",
+      recipientId: ALICE_UID,
+      recipientName: "Roop shehzadi",
+      giftId: "lucky_pop_pass",
+      giftName: "Pop Pass",
+      giftIconKey: "pop_pass",
+      quantity: 10,
+      spentCoins: 1000,
+      returnCoins: 2000,
+      multiplierLabel: "2x",
+      isLuckyPlay: true,
+      createdAt: now,
+    })
+  );
+
+  // Other user (Alice) cannot read, forge, or delete Bob's auto-recorded lucky_plays; Bob cannot mutate or delete play history
+  await assertFails(aliceDb.collection("users").doc(BOB_UID).collection("lucky_plays").doc("play_1").get());
+  await assertFails(
+    aliceDb.collection("users").doc(BOB_UID).collection("lucky_plays").doc("forged_play").set({
+      userId: BOB_UID,
+      roomId: "lucky_room_1",
+      giftId: "lucky_pop_pass",
+      giftName: "Pop Pass",
+      quantity: 1,
+      spentCoins: 100,
+      returnCoins: 5000,
+      isLuckyPlay: true,
+      createdAt: now,
+    })
+  );
+  await assertFails(
+    bobDb.collection("users").doc(BOB_UID).collection("lucky_plays").doc("play_1").update({
+      returnCoins: 999999,
+    })
+  );
+
+  // Bob claims Daily Lucky Gift Tasks reward (5,550 coins)
+  await assertSucceeds(
+    bobDb.collection("users").doc(BOB_UID).update({
+      coins: 16550,
+      dailyLuckyGiftSpentCoins: 10000,
+      todayTaskCoins: 5550,
+      weeklyTaskCoins: 5550,
+      lastLuckyTaskClaimDate: "2026-12-03",
+      updatedAt: new Date(Date.now() - 500),
+    })
+  );
+  await assertSucceeds(
+    bobDb.collection("transactions").doc("tx_lucky_task_1").set({
+      userId: BOB_UID,
+      type: "LUCKY_TASK_REWARD",
+      coinsDelta: 5550,
+      diamondsDelta: 0,
+      amountUsd: 0,
+      description: "Lucky Gift Tasks daily reward claimed (+5550 Coins)",
+      status: "COMPLETED",
+      createdAt: now,
+    })
+  );
+});
+
+test("Lucky Play category, Back-Gift Bag awards, free Bag sends, and Control Room menu toggles work securely", async () => {
+  const adminDb = testEnv.authenticatedContext(ADMIN_UID, { email: ADMIN_EMAIL, email_verified: true }).firestore();
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID, { email: "alice@example.com", email_verified: true }).firestore();
+  const bobDb = testEnv.authenticatedContext(BOB_UID, { email: "bob@example.com", email_verified: true }).firestore();
+  const now = new Date(Date.now() - 2000);
+
+  await assertSucceeds(aliceDb.collection("users").doc(ALICE_UID).set(validUserPayload(ALICE_UID)));
+  await assertSucceeds(bobDb.collection("users").doc(BOB_UID).set({
+    ...validUserPayload(BOB_UID),
+    coins: 5000,
+  }));
+
+  // Admin creates a Lucky Play catalog gift and configures Control Room settings
+  await assertSucceeds(
+    adminDb.collection("gifts").doc("lp_jackpot_crown").set({
+      name: "Jackpot Crown",
+      category: "Lucky Play",
+      coinPrice: 200,
+      diamondValue: 160,
+      iconKey: "crown",
+      active: true,
+      luckyReturnEnabled: true,
+      unlit: false,
+      sortOrder: 15,
+      createdAt: now,
+      updatedAt: now,
+    })
+  );
+
+  await assertSucceeds(
+    adminDb.collection("platform_settings").doc("config").set({
+      defaultAgencyCommissionPercent: 10,
+      platformFeePercent: 20,
+      minWithdrawalDiamonds: 100000,
+      maxWithdrawalDiamonds: 5000000,
+      usdToInrRate: 270,
+      withdrawalFeeUsd: 1.0,
+      paymentGatewayLabel: "JazzCash • EasyPaisa • Bank • Binance USDT",
+      paymentGatewayEnabled: true,
+      maintenanceMode: false,
+      welcomeCoins: 250,
+      luckyPlayEnabled: true,
+      luckyBackGiftEnabled: true,
+      luckyWinChancePercent: 85,
+      luckyBackGiftChancePercent: 75,
+      disabledGiftCategories: ["Fan Club"],
+      luckyGiftTasksTargetCoins: 1000,
+      luckyGiftTasksRewardCoins: 5550,
+      luckyMaxMultiplier: 50,
+      updatedAt: now,
+    })
+  );
+
+  // Host starts live room
+  await assertSucceeds(
+    aliceDb.collection("live_rooms").doc("bag_room_1").set({
+      hostId: ALICE_UID,
+      hostName: "Alice Host",
+      hostStarId: "LS-ALICE1",
+      title: "Lucky Play Back-Gift Room",
+      category: "Music",
+      coverKey: "stage",
+      roomType: "LIVE",
+      status: "LIVE",
+      viewerCount: 2,
+      totalDiamondsEarned: 0,
+      maxGuestSeats: 4,
+      mutedUserIds: [],
+      blockedUserIds: [],
+      moderatorIds: [],
+      startedAt: now,
+      updatedAt: now,
+    })
+  );
+
+  // Bob plays Lucky Play and wins return coins + 1 Back-Gift ("lucky_crown") in bagGiftCounts
+  await assertSucceeds(
+    bobDb.collection("users").doc(BOB_UID).update({
+      coins: 5200,
+      totalGiftsSent: 1,
+      xpPoints: 100,
+      luckyPlaysCount: 1,
+      luckyTotalWonCoins: 400,
+      dailyLuckyGiftSpentCoins: 200,
+      lastRewardDate: "2026-12-03",
+      bagGiftCounts: { lucky_crown: 1 },
+      updatedAt: new Date(Date.now() - 1000),
+    })
+  );
+
+  await assertSucceeds(
+    bobDb.collection("users").doc(BOB_UID).collection("lucky_plays").doc("lp_backgift_1").set({
+      userId: BOB_UID,
+      roomId: "bag_room_1",
+      roomTitle: "Lucky Play Back-Gift Room",
+      recipientId: ALICE_UID,
+      recipientName: "Alice Host",
+      giftId: "lp_jackpot_crown",
+      giftName: "Jackpot Crown",
+      giftIconKey: "crown",
+      quantity: 1,
+      spentCoins: 200,
+      returnCoins: 400,
+      multiplierLabel: "2x",
+      isLuckyPlay: true,
+      backGiftId: "lucky_crown",
+      backGiftName: "Crown",
+      backGiftIconKey: "crown",
+      fromBag: false,
+      createdAt: now,
+    })
+  );
+
+  // Non-admin (Alice) cannot forge Bob's bagGiftCounts
+  await assertFails(
+    aliceDb.collection("users").doc(BOB_UID).update({
+      bagGiftCounts: { lucky_crown: 99 },
+      updatedAt: new Date(Date.now() - 800),
+    })
+  );
+
+  // Bob sends 1 free Back-Gift from Bag (spentCoins: 0, fromBag: true) & credits Alice diamonds
+  await assertSucceeds(
+    bobDb.collection("users").doc(BOB_UID).update({
+      bagGiftCounts: {},
+      totalGiftsSent: 2,
+      updatedAt: new Date(Date.now() - 600),
+    })
+  );
+  await assertSucceeds(
+    bobDb.collection("users").doc(ALICE_UID).update({
+      diamonds: 50,
+      totalGiftsReceived: 1,
+      updatedAt: new Date(Date.now() - 550),
+    })
+  );
+  await assertSucceeds(
+    bobDb.collection("live_rooms").doc("bag_room_1").collection("messages").doc("bag_msg_1").set({
+      roomId: "bag_room_1",
+      senderId: BOB_UID,
+      senderName: "Bob",
+      senderStarId: "LS-BOB_VI",
+      text: "Sent 1x Crown from Bag (Free Back-Gift)",
+      messageType: "GIFT",
+      giftId: "lucky_crown",
+      giftName: "Crown",
+      giftCoins: 100,
+      giftCount: 1,
+      luckyReturnCoins: 0,
+      luckyMultiplierLabel: "",
+      backGiftName: "",
+      recipientId: ALICE_UID,
+      recipientName: "Alice Host",
+      createdAt: new Date(Date.now() - 500),
+    })
+  );
+  await assertSucceeds(
+    bobDb.collection("transactions").doc("tx_bag_gift_1").set({
+      userId: BOB_UID,
+      type: "BAG_GIFT_SENT",
+      coinsDelta: 0,
+      diamondsDelta: 0,
+      amountUsd: 0,
+      description: "Sent 1x Crown from Bag to Alice Host (Free Back-Gift)",
+      status: "COMPLETED",
+      createdAt: now,
+    })
+  );
+  await assertSucceeds(
+    bobDb.collection("users").doc(BOB_UID).collection("lucky_plays").doc("lp_bag_send_1").set({
+      userId: BOB_UID,
+      roomId: "bag_room_1",
+      roomTitle: "Lucky Play Back-Gift Room",
+      recipientId: ALICE_UID,
+      recipientName: "Alice Host",
+      giftId: "lucky_crown",
+      giftName: "Crown",
+      giftIconKey: "crown",
+      quantity: 1,
+      spentCoins: 0,
+      returnCoins: 0,
+      multiplierLabel: "",
+      isLuckyPlay: false,
+      backGiftId: "",
+      backGiftName: "",
+      backGiftIconKey: "",
+      fromBag: true,
+      createdAt: now,
+    })
+  );
+});
+
+test("VIP Shop rides/frames purchase, gifting to hosts/users, Direct Chat GIFT messages, and VIP entrance banners enforce zero-trust rules", async () => {
+  const adminDb = testEnv.authenticatedContext(ADMIN_UID, { email: ADMIN_EMAIL, email_verified: true }).firestore();
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID, { email: "alice@example.com", email_verified: true }).firestore();
+  const bobDb = testEnv.authenticatedContext(BOB_UID, { email: "bob@example.com", email_verified: true }).firestore();
+  const now = new Date(Date.now() - 2000);
+
+  await assertSucceeds(aliceDb.collection("users").doc(ALICE_UID).set(validUserPayload(ALICE_UID)));
+  await assertSucceeds(bobDb.collection("users").doc(BOB_UID).set(validUserPayload(BOB_UID)));
+  await assertSucceeds(
+    adminDb.collection("users").doc(BOB_UID).update({
+      coins: 200000,
+      updatedAt: now,
+    })
+  );
+
+  // Admin can toggle VIP Shop via platform_settings
+  await assertSucceeds(
+    adminDb.collection("platform_settings").doc("config").set({
+      defaultAgencyCommissionPercent: 10,
+      platformFeePercent: 20,
+      minWithdrawalDiamonds: 100000,
+      paymentGatewayLabel: "JazzCash • EasyPaisa • Bank • Binance USDT",
+      paymentGatewayEnabled: true,
+      maintenanceMode: false,
+      welcomeCoins: 250,
+      shopEnabled: true,
+      updatedAt: now,
+    })
+  );
+
+  // Non-admin cannot toggle platform_settings.shopEnabled
+  await assertFails(
+    bobDb.collection("platform_settings").doc("config").update({
+      shopEnabled: false,
+      updatedAt: new Date(Date.now() - 1000),
+    })
+  );
+
+  // Bob buys Royal Lion (Sher - 50,000 coins) & equips it for self
+  await assertSucceeds(
+    bobDb.collection("users").doc(BOB_UID).update({
+      coins: 150000,
+      ownedShopItemIds: ["ride_lion"],
+      equippedRideId: "ride_lion",
+      updatedAt: new Date(Date.now() - 1500),
+    })
+  );
+  await assertSucceeds(
+    bobDb.collection("transactions").doc("tx_shop_self_1").set({
+      userId: BOB_UID,
+      counterpartyId: BOB_UID,
+      type: "SHOP_PURCHASE",
+      coinsDelta: -50000,
+      diamondsDelta: 0,
+      amountUsd: 0,
+      description: "Bought Royal Lion (Sher) from VIP Shop",
+      status: "COMPLETED",
+      createdAt: now,
+    })
+  );
+
+  // Bob gifts Golden Crown Frame (10,000 coins) to host Alice via isCounterUserUpdate
+  await assertSucceeds(
+    bobDb.collection("users").doc(BOB_UID).update({
+      coins: 140000,
+      updatedAt: new Date(Date.now() - 1200),
+    })
+  );
+  await assertSucceeds(
+    bobDb.collection("users").doc(ALICE_UID).update({
+      ownedShopItemIds: ["frame_royal_gold"],
+      updatedAt: new Date(Date.now() - 1100),
+    })
+  );
+  await assertSucceeds(
+    bobDb.collection("transactions").doc("tx_shop_gift_1").set({
+      userId: BOB_UID,
+      counterpartyId: ALICE_UID,
+      type: "SHOP_GIFT",
+      coinsDelta: -10000,
+      diamondsDelta: 0,
+      amountUsd: 0,
+      description: "Gifted Golden Crown Frame to Alice",
+      status: "COMPLETED",
+      createdAt: now,
+    })
+  );
+
+  // Bob cannot tamper with Alice's role, bio, or equippedFrameId while gifting a shop item
+  await assertFails(
+    bobDb.collection("users").doc(ALICE_UID).update({
+      ownedShopItemIds: ["frame_royal_gold", "ride_car"],
+      equippedFrameId: "frame_royal_gold",
+      updatedAt: new Date(Date.now() - 900),
+    })
+  );
+  await assertFails(
+    bobDb.collection("users").doc(ALICE_UID).update({
+      ownedShopItemIds: ["frame_royal_gold", "ride_car", "ride_cycle"],
+      updatedAt: new Date(Date.now() - 800),
+    })
+  );
+
+  // Direct Chat conversation + GIFT message validation
+  const convId = `${ALICE_UID}_${BOB_UID}`;
+  await assertSucceeds(
+    bobDb.collection("direct_conversations").doc(convId).set({
+      participantIds: [ALICE_UID, BOB_UID],
+      participantNames: { [ALICE_UID]: "Alice", [BOB_UID]: "Bob" },
+      participantAvatars: {},
+      lastMessage: "Sent 1x Crown (100 Coins)",
+      lastSenderId: BOB_UID,
+      unreadByUser: { [ALICE_UID]: 1, [BOB_UID]: 0 },
+      createdAt: now,
+      updatedAt: now,
+    })
+  );
+  await assertSucceeds(
+    bobDb.collection("direct_conversations").doc(convId).collection("messages").doc("dm_gift_1").set({
+      conversationId: convId,
+      participantIds: [ALICE_UID, BOB_UID],
+      senderId: BOB_UID,
+      senderName: "Bob",
+      recipientId: ALICE_UID,
+      text: "Sent 1x Crown (100 Coins)",
+      messageType: "GIFT",
+      giftId: "lucky_crown",
+      giftName: "Crown",
+      giftCoins: 100,
+      createdAt: now,
+    })
+  );
+  // Spoofing senderId in Direct Chat GIFT fails
+  await assertFails(
+    aliceDb.collection("direct_conversations").doc(convId).collection("messages").doc("dm_gift_forged").set({
+      conversationId: convId,
+      participantIds: [ALICE_UID, BOB_UID],
+      senderId: BOB_UID,
+      senderName: "Bob",
+      recipientId: ALICE_UID,
+      text: "Sent forged gift",
+      messageType: "GIFT",
+      giftId: "lucky_crown",
+      giftName: "Crown",
+      giftCoins: 100,
+      createdAt: now,
+    })
+  );
+
+  // VIP Entrance Ride SYSTEM message in live_rooms
+  await assertSucceeds(
+    aliceDb.collection("live_rooms").doc("vip_room_1").set({
+      hostId: ALICE_UID,
+      hostName: "Alice Host",
+      hostStarId: "LS-ALICE1",
+      title: "Audio Party with VIP Entry",
+      category: "Music",
+      coverKey: "stage",
+      roomType: "PARTY_VOICE",
+      status: "LIVE",
+      viewerCount: 1,
+      totalDiamondsEarned: 0,
+      maxGuestSeats: 8,
+      mutedUserIds: [],
+      blockedUserIds: [],
+      moderatorIds: [],
+      startedAt: now,
+      updatedAt: now,
+    })
+  );
+  await assertSucceeds(
+    bobDb.collection("live_rooms").doc("vip_room_1").collection("messages").doc("vip_entry_1").set({
+      roomId: "vip_room_1",
+      senderId: BOB_UID,
+      senderName: "Bob",
+      senderStarId: "LS-BOB_VI",
+      text: "Bob arrived riding Royal Lion (Sher)!",
+      messageType: "SYSTEM",
+      giftCoins: 0,
+      entryRideId: "ride_lion",
+      entryRideName: "Royal Lion (Sher)",
+      createdAt: now,
+    })
+  );
+  // Outsider spoofing Bob's VIP entry system message fails
+  await assertFails(
+    aliceDb.collection("live_rooms").doc("vip_room_1").collection("messages").doc("vip_entry_forged").set({
+      roomId: "vip_room_1",
+      senderId: BOB_UID,
+      senderName: "Bob",
+      senderStarId: "LS-BOB_VI",
+      text: "Spoofed entry",
+      messageType: "SYSTEM",
+      giftCoins: 0,
+      entryRideId: "ride_lion",
+      entryRideName: "Royal Lion (Sher)",
+      createdAt: now,
+    })
+  );
+});
+
+test("Admin Merchant ID configuration and user deposits through Merchant ID enforce security rules", async () => {
+  const adminDb = testEnv.authenticatedContext(ADMIN_UID, { email: ADMIN_EMAIL, email_verified: true }).firestore();
+  const bobDb = testEnv.authenticatedContext(BOB_UID, { email: "bob@example.com", email_verified: true }).firestore();
+  const now = new Date(Date.now() - 2000);
+
+  await assertSucceeds(bobDb.collection("users").doc(BOB_UID).set(validUserPayload(BOB_UID)));
+
+  // Admin configures JazzCash, EasyPaisa, and Bank Merchant IDs
+  await assertSucceeds(
+    adminDb.collection("platform_settings").doc("config").set({
+      defaultAgencyCommissionPercent: 10,
+      platformFeePercent: 20,
+      minWithdrawalDiamonds: 100000,
+      paymentGatewayLabel: "JazzCash • EasyPaisa • Bank • Binance USDT",
+      paymentGatewayEnabled: true,
+      maintenanceMode: false,
+      welcomeCoins: 250,
+      depositHolderName: "Nash",
+      depositJazzCashNumber: "03001234567",
+      depositJazzCashMerchantId: "JC-MERCHANT-9081",
+      depositEasyPaisaNumber: "03451234567",
+      depositEasyPaisaMerchantId: "EP-MERCHANT-4412",
+      depositBankAccountNumber: "PK12MEZN0002810104558899",
+      depositBankName: "Meezan Bank",
+      depositBankMerchantId: "BANK-MERCH-7710",
+      updatedAt: now,
+    })
+  );
+
+  // Non-admin cannot tamper with platform_settings Merchant IDs
+  await assertFails(
+    bobDb.collection("platform_settings").doc("config").update({
+      depositJazzCashMerchantId: "FAKE-MERCH-000",
+      updatedAt: new Date(Date.now() - 1000),
+    })
+  );
+
+  // User submits a JazzCash deposit paid via Merchant ID
+  await assertSucceeds(
+    bobDb.collection("deposits").doc("dep_merchant_jc_1").set({
+      userId: BOB_UID,
+      userName: "Bob",
+      userStarId: "LS-BOB_VI",
+      packageId: "pack_1000",
+      packageTitle: "1,000 Coins",
+      coins: 1000,
+      bonusCoins: 100,
+      priceUsd: 9.99,
+      amountInr: 3000,
+      paymentMethod: "JazzCash",
+      receiverName: "Nash",
+      receiverAccount: "03001234567",
+      receiverMerchantId: "JC-MERCHANT-9081",
+      cidNumber: "TID-778899",
+      senderPhone: "03011122334",
+      screenshotUrl: "file:///data/user/0/com.example/files/deposits/slip.jpg",
+      status: "PENDING",
+      adminNote: "",
+      createdAt: now,
+      updatedAt: now,
+    })
+  );
+
+  // User submits a Bank deposit paid purely via Bank Merchant ID (receiverAccount populated cleanly)
+  await assertSucceeds(
+    bobDb.collection("deposits").doc("dep_merchant_bank_1").set({
+      userId: BOB_UID,
+      userName: "Bob",
+      userStarId: "LS-BOB_VI",
+      packageId: "pack_1000",
+      packageTitle: "1,000 Coins",
+      coins: 1000,
+      bonusCoins: 0,
+      priceUsd: 9.99,
+      amountInr: 3000,
+      paymentMethod: "Bank Account",
+      receiverName: "Nash",
+      receiverAccount: "Merchant ID: BANK-MERCH-7710",
+      receiverMerchantId: "BANK-MERCH-7710",
+      cidNumber: "RAAST-112233",
+      senderPhone: "03011122334",
+      screenshotUrl: "file:///data/user/0/com.example/files/deposits/slip2.jpg",
+      status: "PENDING",
+      adminNote: "",
+      createdAt: now,
+      updatedAt: now,
+    })
+  );
+
+  // Oversized receiverMerchantId (>80 chars) fails validation
+  await assertFails(
+    bobDb.collection("deposits").doc("dep_merchant_too_long").set({
+      userId: BOB_UID,
+      userName: "Bob",
+      packageId: "pack_1000",
+      packageTitle: "1,000 Coins",
+      coins: 1000,
+      bonusCoins: 0,
+      priceUsd: 9.99,
+      amountInr: 3000,
+      paymentMethod: "EasyPaisa",
+      receiverName: "Nash",
+      receiverAccount: "03451234567",
+      receiverMerchantId: "M".repeat(85),
+      cidNumber: "TID-9911",
+      senderPhone: "03011122334",
+      screenshotUrl: "file:///slip.jpg",
+      status: "PENDING",
+      adminNote: "",
+      createdAt: now,
+      updatedAt: now,
+    })
+  );
+});
 

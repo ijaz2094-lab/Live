@@ -48,9 +48,21 @@ data class UserProfile(
     val activeLiveMonthsCompleted: Long = 0L,
     val referredByUserId: String = "",
     val referredByStarId: String = "",
+    val xpPoints: Long = 0L,
+    val unlockedGiftIds: List<String> = emptyList(),
+    val luckyPlaysCount: Long = 0L,
+    val luckyTotalWonCoins: Long = 0L,
+    val dailyLuckyGiftSpentCoins: Long = 0L,
+    val lastLuckyTaskClaimDate: String = "",
+    val bagGiftCounts: Map<String, Long> = emptyMap(),
+    val ownedShopItemIds: List<String> = emptyList(),
+    val equippedRideId: String = "",
+    val equippedFrameId: String = "",
     @ServerTimestamp val createdAt: Timestamp? = null,
     @ServerTimestamp val updatedAt: Timestamp? = null
 ) {
+    fun totalBagGiftsCount(): Long =
+        bagGiftCounts.values.sumOf { it.coerceAtLeast(0L) }
     fun effectiveDailyLiveMinutes(todayKey: String): Long =
         if (lastRewardDate == todayKey) dailyLiveMinutes.coerceAtLeast(0L) else 0L
 
@@ -60,6 +72,12 @@ data class UserProfile(
     fun effectiveTodayTaskCoins(todayKey: String): Long =
         if (lastRewardDate == todayKey) todayTaskCoins.coerceAtLeast(0L) else 0L
 
+    fun effectiveDailyLuckySpent(todayKey: String): Long =
+        if (lastRewardDate == todayKey) dailyLuckyGiftSpentCoins.coerceAtLeast(0L) else 0L
+
+    fun isLuckyTaskClaimedToday(todayKey: String): Boolean =
+        lastLuckyTaskClaimDate == todayKey
+
     fun isLiveRewardClaimedToday(todayKey: String): Boolean =
         lastLiveRewardClaimDate == todayKey
 
@@ -68,12 +86,22 @@ data class UserProfile(
 
     fun isPkRewardClaimedToday(todayKey: String): Boolean =
         lastPkRewardClaimDate == todayKey
+
+    fun totalXp(): Long =
+        xpPoints.coerceAtLeast(0L) + (totalGiftsSent * 4L)
+
     fun effectiveLevel(): Long {
         val xpFromGifts = (totalGiftsSent + totalGiftsReceived) / 5L
         val xpFromDiamonds = diamonds / 2_500L
-        val computed = 1L + xpFromGifts + xpFromDiamonds
+        val xpFromPoints = xpPoints / 1_000L
+        val computed = 1L + maxOf(xpFromGifts + xpFromDiamonds, xpFromPoints)
         return maxOf(userLevel, computed).coerceAtLeast(1L)
     }
+
+    fun xpIntoCurrentLevel(): Long = totalXp() % 1_000L
+
+    fun xpNeededForNextLevel(): Long =
+        (1_000L - xpIntoCurrentLevel()).coerceAtLeast(1L)
 
     fun evaluateLiveEligibility(): LiveEligibilityStatus {
         val level = effectiveLevel()
@@ -283,7 +311,15 @@ data class LiveMessage(
     val giftId: String = "",
     val giftName: String = "",
     val giftCoins: Long = 0L,
+    val giftCount: Long = 1L,
+    val luckyReturnCoins: Long = 0L,
+    val luckyMultiplierLabel: String = "",
+    val backGiftName: String = "",
+    val recipientId: String = "",
+    val recipientName: String = "",
     val pkSide: String = "",
+    val entryRideId: String = "",
+    val entryRideName: String = "",
     @ServerTimestamp val createdAt: Timestamp? = null
 )
 
@@ -322,10 +358,13 @@ data class LiveAudioCall(
 data class VirtualGift(
     @DocumentId val id: String = "",
     val name: String = "",
-    val category: String = "Classic",
+    val category: String = "Gift",
     val coinPrice: Long = 10L,
     val diamondValue: Long = 8L,
     val iconKey: String = "rose",
+    val luckyReturnEnabled: Boolean = false,
+    val unlit: Boolean = false,
+    val sortOrder: Long = 0L,
     val active: Boolean = true,
     @ServerTimestamp val createdAt: Timestamp? = null,
     @ServerTimestamp val updatedAt: Timestamp? = null
@@ -396,6 +435,7 @@ data class DepositRequest(
     val paymentMethod: String = "JazzCash",
     val receiverName: String = "Nash",
     val receiverAccount: String = "",
+    val receiverMerchantId: String = "",
     val cidNumber: String = "",
     val senderPhone: String = "",
     val screenshotUrl: String = "",
@@ -484,6 +524,9 @@ data class DirectMessage(
     val recipientId: String = "",
     val text: String = "",
     val messageType: String = "TEXT",
+    val giftId: String = "",
+    val giftName: String = "",
+    val giftCoins: Long = 0L,
     @ServerTimestamp val createdAt: Timestamp? = null
 )
 
@@ -532,9 +575,12 @@ data class PlatformSettings(
     val welcomeCoins: Long = 250L,
     val depositHolderName: String = "Nash",
     val depositJazzCashNumber: String = "",
+    val depositJazzCashMerchantId: String = "",
     val depositEasyPaisaNumber: String = "",
+    val depositEasyPaisaMerchantId: String = "",
     val depositBankAccountNumber: String = "",
     val depositBankName: String = "",
+    val depositBankMerchantId: String = "",
     val depositBinanceUsdtAddress: String = "",
     val depositBinanceUsdtNetwork: String = "TRC20",
     val liveHourlyRewardCoins: Long = 2_000L,
@@ -552,6 +598,15 @@ data class PlatformSettings(
     val gamesMaxStakeCoins: Long = 1000L,
     val agenciesEnabled: Boolean = true,
     val referralsEnabled: Boolean = true,
+    val luckyPlayEnabled: Boolean = true,
+    val luckyGiftTasksTargetCoins: Long = 1_000L,
+    val luckyGiftTasksRewardCoins: Long = 5_550L,
+    val luckyMaxMultiplier: Long = 50L,
+    val luckyBackGiftEnabled: Boolean = true,
+    val luckyWinChancePercent: Long = 85L,
+    val luckyBackGiftChancePercent: Long = 70L,
+    val shopEnabled: Boolean = true,
+    val disabledGiftCategories: List<String> = emptyList(),
     val maintenanceMessage: String = "Live Star is currently under scheduled maintenance. Please check back shortly.",
     @ServerTimestamp val updatedAt: Timestamp? = null
 )
@@ -708,3 +763,206 @@ val COIN_GAME_DEFINITIONS = listOf(
         badgeText = "LUCKY"
     )
 )
+
+@Keep
+@IgnoreExtraProperties
+data class LuckyPlayRecord(
+    @DocumentId val id: String = "",
+    val userId: String = "",
+    val roomId: String = "",
+    val roomTitle: String = "",
+    val recipientId: String = "",
+    val recipientName: String = "",
+    val giftId: String = "",
+    val giftName: String = "",
+    val giftIconKey: String = "crown",
+    val quantity: Long = 1L,
+    val spentCoins: Long = 0L,
+    val returnCoins: Long = 0L,
+    val multiplierLabel: String = "",
+    val isLuckyPlay: Boolean = true,
+    val backGiftId: String = "",
+    val backGiftName: String = "",
+    val backGiftIconKey: String = "",
+    val fromBag: Boolean = false,
+    @ServerTimestamp val createdAt: Timestamp? = null
+)
+
+data class LuckyPlayResult(
+    val giftName: String,
+    val giftIconKey: String,
+    val quantity: Long,
+    val spentCoins: Long,
+    val returnCoins: Long,
+    val multiplierLabel: String,
+    val isLuckyPlay: Boolean,
+    val xpGained: Long,
+    val newLevel: Long,
+    val backGiftId: String = "",
+    val backGiftName: String = "",
+    val backGiftIconKey: String = "",
+    val fromBag: Boolean = false
+)
+
+val GIFT_MENU_CATEGORIES = listOf("New", "Gift", "Lucky", "Lucky Play", "Engagement", "Fan Club", "Privilege")
+
+val BUILT_IN_GIFT_CATALOG_ITEMS: List<VirtualGift> = listOf(
+    // Lucky Tab (12 items — matches Gift Gallery 0/12)
+    VirtualGift(id = "lucky_pop_pass", name = "Pop Pass", category = "Lucky", coinPrice = 100L, diamondValue = 4L, iconKey = "pop_pass", luckyReturnEnabled = true, unlit = false, sortOrder = 1L),
+    VirtualGift(id = "lucky_crown", name = "Crown", category = "Lucky", coinPrice = 100L, diamondValue = 50L, iconKey = "crown", luckyReturnEnabled = true, unlit = false, sortOrder = 2L),
+    VirtualGift(id = "lucky_hippo", name = "Hi Po", category = "Lucky", coinPrice = 120L, diamondValue = 60L, iconKey = "hippo", luckyReturnEnabled = true, unlit = false, sortOrder = 3L),
+    VirtualGift(id = "lucky_bear", name = "Bear", category = "Lucky", coinPrice = 240L, diamondValue = 120L, iconKey = "bear", luckyReturnEnabled = true, unlit = true, sortOrder = 4L),
+    VirtualGift(id = "lucky_diamond", name = "Diamond", category = "Lucky", coinPrice = 600L, diamondValue = 300L, iconKey = "diamond", luckyReturnEnabled = true, unlit = false, sortOrder = 5L),
+    VirtualGift(id = "lucky_swan", name = "Swan", category = "Lucky", coinPrice = 1200L, diamondValue = 600L, iconKey = "swan", luckyReturnEnabled = true, unlit = true, sortOrder = 6L),
+    VirtualGift(id = "lucky_grapes", name = "Grapes", category = "Lucky", coinPrice = 2400L, diamondValue = 1200L, iconKey = "grapes", luckyReturnEnabled = true, unlit = false, sortOrder = 7L),
+    VirtualGift(id = "lucky_cherry", name = "Cherry", category = "Lucky", coinPrice = 2400L, diamondValue = 1200L, iconKey = "cherry", luckyReturnEnabled = true, unlit = false, sortOrder = 8L),
+    VirtualGift(id = "lucky_kiss", name = "Kiss", category = "Lucky", coinPrice = 500L, diamondValue = 250L, iconKey = "kiss", luckyReturnEnabled = true, unlit = false, sortOrder = 9L),
+    VirtualGift(id = "lucky_rose", name = "Rose", category = "Lucky", coinPrice = 10L, diamondValue = 8L, iconKey = "rose", luckyReturnEnabled = true, unlit = false, sortOrder = 10L),
+    VirtualGift(id = "lucky_clap", name = "Clap", category = "Lucky", coinPrice = 50L, diamondValue = 40L, iconKey = "clap", luckyReturnEnabled = true, unlit = false, sortOrder = 11L),
+    VirtualGift(id = "lucky_lollipop", name = "Lollipop", category = "Lucky", coinPrice = 200L, diamondValue = 160L, iconKey = "lollipop", luckyReturnEnabled = true, unlit = false, sortOrder = 12L),
+    // Lucky Play Tab (Dedicated Lucky Play + Back-Gift Award items)
+    VirtualGift(id = "lp_clover_pass", name = "Lucky Pass", category = "Lucky Play", coinPrice = 50L, diamondValue = 40L, iconKey = "pop_pass", luckyReturnEnabled = true, unlit = false, sortOrder = 13L),
+    VirtualGift(id = "lp_star_rose", name = "Lucky Rose", category = "Lucky Play", coinPrice = 100L, diamondValue = 80L, iconKey = "rose", luckyReturnEnabled = true, unlit = false, sortOrder = 14L),
+    VirtualGift(id = "lp_jackpot_crown", name = "Jackpot Crown", category = "Lucky Play", coinPrice = 200L, diamondValue = 160L, iconKey = "crown", luckyReturnEnabled = true, unlit = false, sortOrder = 15L),
+    VirtualGift(id = "lp_candy_spin", name = "Spin Pop", category = "Lucky Play", coinPrice = 300L, diamondValue = 240L, iconKey = "lollipop", luckyReturnEnabled = true, unlit = false, sortOrder = 16L),
+    VirtualGift(id = "lp_bear_box", name = "Lucky Bear", category = "Lucky Play", coinPrice = 500L, diamondValue = 400L, iconKey = "bear", luckyReturnEnabled = true, unlit = false, sortOrder = 17L),
+    VirtualGift(id = "lp_diamond_wheel", name = "Diamond Spin", category = "Lucky Play", coinPrice = 1000L, diamondValue = 800L, iconKey = "diamond", luckyReturnEnabled = true, unlit = false, sortOrder = 18L),
+    VirtualGift(id = "lp_rocket_bonus", name = "Mega Rocket", category = "Lucky Play", coinPrice = 2000L, diamondValue = 1600L, iconKey = "rocket", luckyReturnEnabled = true, unlit = false, sortOrder = 19L),
+    VirtualGift(id = "lp_royal_chest", name = "Royal Chest", category = "Lucky Play", coinPrice = 5000L, diamondValue = 4000L, iconKey = "castle", luckyReturnEnabled = true, unlit = false, sortOrder = 20L),
+    // New Tab (8 items)
+    VirtualGift(id = "new_pop_pass", name = "Pop Pass+", category = "New", coinPrice = 100L, diamondValue = 80L, iconKey = "pop_pass", luckyReturnEnabled = true, unlit = false, sortOrder = 21L),
+    VirtualGift(id = "new_neon_rocket", name = "Neon Rocket", category = "New", coinPrice = 500L, diamondValue = 400L, iconKey = "rocket", luckyReturnEnabled = false, unlit = false, sortOrder = 22L),
+    VirtualGift(id = "new_crystal_swan", name = "Crystal Swan", category = "New", coinPrice = 1200L, diamondValue = 960L, iconKey = "swan", luckyReturnEnabled = true, unlit = true, sortOrder = 23L),
+    VirtualGift(id = "new_star_castle", name = "Star Castle", category = "New", coinPrice = 1500L, diamondValue = 1200L, iconKey = "castle", luckyReturnEnabled = false, unlit = true, sortOrder = 24L),
+    VirtualGift(id = "new_berry_pop", name = "Cherry Spin", category = "New", coinPrice = 80L, diamondValue = 64L, iconKey = "cherry", luckyReturnEnabled = false, unlit = false, sortOrder = 25L),
+    VirtualGift(id = "new_grape_fizz", name = "Grape Soda", category = "New", coinPrice = 150L, diamondValue = 120L, iconKey = "grapes", luckyReturnEnabled = false, unlit = false, sortOrder = 26L),
+    VirtualGift(id = "new_glow_heart", name = "Neon Heart", category = "New", coinPrice = 300L, diamondValue = 240L, iconKey = "heart", luckyReturnEnabled = false, unlit = false, sortOrder = 27L),
+    VirtualGift(id = "new_gold_coin", name = "Star Coin", category = "New", coinPrice = 999L, diamondValue = 800L, iconKey = "coin", luckyReturnEnabled = true, unlit = false, sortOrder = 28L),
+    // Gift Tab (8 items)
+    VirtualGift(id = "gift_rose", name = "Star Rose", category = "Gift", coinPrice = 10L, diamondValue = 8L, iconKey = "rose", luckyReturnEnabled = false, unlit = false, sortOrder = 29L),
+    VirtualGift(id = "gift_clap", name = "Clap Cheers", category = "Gift", coinPrice = 50L, diamondValue = 40L, iconKey = "clap", luckyReturnEnabled = false, unlit = false, sortOrder = 30L),
+    VirtualGift(id = "gift_heart", name = "Love Heart", category = "Gift", coinPrice = 50L, diamondValue = 40L, iconKey = "heart", luckyReturnEnabled = false, unlit = false, sortOrder = 31L),
+    VirtualGift(id = "gift_lollipop", name = "Sweet Pop", category = "Gift", coinPrice = 200L, diamondValue = 160L, iconKey = "lollipop", luckyReturnEnabled = false, unlit = false, sortOrder = 32L),
+    VirtualGift(id = "gift_kiss", name = "Warm Kiss", category = "Gift", coinPrice = 300L, diamondValue = 240L, iconKey = "kiss", luckyReturnEnabled = false, unlit = false, sortOrder = 33L),
+    VirtualGift(id = "gift_bear", name = "Teddy Hug", category = "Gift", coinPrice = 500L, diamondValue = 400L, iconKey = "bear", luckyReturnEnabled = false, unlit = false, sortOrder = 34L),
+    VirtualGift(id = "gift_swan", name = "Silver Swan", category = "Gift", coinPrice = 1000L, diamondValue = 800L, iconKey = "swan", luckyReturnEnabled = false, unlit = false, sortOrder = 35L),
+    VirtualGift(id = "gift_rocket", name = "Stage Rocket", category = "Gift", coinPrice = 2500L, diamondValue = 2000L, iconKey = "rocket", luckyReturnEnabled = false, unlit = false, sortOrder = 36L),
+    // Engagement Tab (8 items)
+    VirtualGift(id = "eng_kiss", name = "Blow Kiss", category = "Engagement", coinPrice = 500L, diamondValue = 400L, iconKey = "kiss", luckyReturnEnabled = false, unlit = false, sortOrder = 37L),
+    VirtualGift(id = "eng_ring", name = "Promise Ring", category = "Engagement", coinPrice = 999L, diamondValue = 800L, iconKey = "diamond", luckyReturnEnabled = false, unlit = true, sortOrder = 38L),
+    VirtualGift(id = "eng_bear", name = "Cuddle Bear", category = "Engagement", coinPrice = 240L, diamondValue = 192L, iconKey = "bear", luckyReturnEnabled = false, unlit = false, sortOrder = 39L),
+    VirtualGift(id = "eng_rose_bouquet", name = "Rose Bouquet", category = "Engagement", coinPrice = 520L, diamondValue = 416L, iconKey = "rose", luckyReturnEnabled = false, unlit = false, sortOrder = 40L),
+    VirtualGift(id = "eng_couple_heart", name = "Couple Heart", category = "Engagement", coinPrice = 666L, diamondValue = 532L, iconKey = "heart", luckyReturnEnabled = false, unlit = false, sortOrder = 41L),
+    VirtualGift(id = "eng_sweet_cherry", name = "Cherry Love", category = "Engagement", coinPrice = 180L, diamondValue = 144L, iconKey = "cherry", luckyReturnEnabled = false, unlit = false, sortOrder = 42L),
+    VirtualGift(id = "eng_love_swan", name = "Love Swan", category = "Engagement", coinPrice = 1314L, diamondValue = 1050L, iconKey = "swan", luckyReturnEnabled = false, unlit = false, sortOrder = 43L),
+    VirtualGift(id = "eng_dream_castle", name = "Dream Castle", category = "Engagement", coinPrice = 3344L, diamondValue = 2675L, iconKey = "castle", luckyReturnEnabled = false, unlit = true, sortOrder = 44L),
+    // Fan Club Tab (8 items)
+    VirtualGift(id = "fan_ticket", name = "Fan Pass", category = "Fan Club", coinPrice = 99L, diamondValue = 80L, iconKey = "pop_pass", luckyReturnEnabled = false, unlit = false, sortOrder = 45L),
+    VirtualGift(id = "fan_clap", name = "Super Clap", category = "Fan Club", coinPrice = 150L, diamondValue = 120L, iconKey = "clap", luckyReturnEnabled = false, unlit = false, sortOrder = 46L),
+    VirtualGift(id = "fan_hippo", name = "Fan Mascot", category = "Fan Club", coinPrice = 300L, diamondValue = 240L, iconKey = "hippo", luckyReturnEnabled = false, unlit = false, sortOrder = 47L),
+    VirtualGift(id = "fan_heart", name = "Fan Heart", category = "Fan Club", coinPrice = 500L, diamondValue = 400L, iconKey = "heart", luckyReturnEnabled = false, unlit = false, sortOrder = 48L),
+    VirtualGift(id = "fan_lollipop", name = "Fan Candy", category = "Fan Club", coinPrice = 60L, diamondValue = 48L, iconKey = "lollipop", luckyReturnEnabled = false, unlit = false, sortOrder = 49L),
+    VirtualGift(id = "fan_grapes", name = "Fan Grapes", category = "Fan Club", coinPrice = 220L, diamondValue = 176L, iconKey = "grapes", luckyReturnEnabled = false, unlit = false, sortOrder = 50L),
+    VirtualGift(id = "fan_crown", name = "Captain Crown", category = "Fan Club", coinPrice = 888L, diamondValue = 710L, iconKey = "crown", luckyReturnEnabled = true, unlit = false, sortOrder = 51L),
+    VirtualGift(id = "fan_rocket", name = "Fan Rocket", category = "Fan Club", coinPrice = 1800L, diamondValue = 1440L, iconKey = "rocket", luckyReturnEnabled = false, unlit = false, sortOrder = 52L),
+    // Privilege Tab (8 items)
+    VirtualGift(id = "priv_crown", name = "Royal Crown", category = "Privilege", coinPrice = 1000L, diamondValue = 800L, iconKey = "crown", luckyReturnEnabled = true, unlit = true, sortOrder = 53L),
+    VirtualGift(id = "priv_castle", name = "Grand Palace", category = "Privilege", coinPrice = 3000L, diamondValue = 2400L, iconKey = "castle", luckyReturnEnabled = false, unlit = true, sortOrder = 54L),
+    VirtualGift(id = "priv_rocket", name = "Galaxy Jet", category = "Privilege", coinPrice = 5000L, diamondValue = 4000L, iconKey = "rocket", luckyReturnEnabled = false, unlit = true, sortOrder = 55L),
+    VirtualGift(id = "priv_vip_coin", name = "Emperor Emblem", category = "Privilege", coinPrice = 9999L, diamondValue = 8000L, iconKey = "coin", luckyReturnEnabled = true, unlit = true, sortOrder = 56L),
+    VirtualGift(id = "priv_diamond", name = "VIP Diamond", category = "Privilege", coinPrice = 1500L, diamondValue = 1200L, iconKey = "diamond", luckyReturnEnabled = false, unlit = false, sortOrder = 57L),
+    VirtualGift(id = "priv_swan", name = "Royal Swan", category = "Privilege", coinPrice = 2500L, diamondValue = 2000L, iconKey = "swan", luckyReturnEnabled = false, unlit = false, sortOrder = 58L),
+    VirtualGift(id = "priv_pass", name = "King Pass", category = "Privilege", coinPrice = 800L, diamondValue = 640L, iconKey = "pop_pass", luckyReturnEnabled = true, unlit = false, sortOrder = 59L),
+    VirtualGift(id = "priv_kiss", name = "Queen Kiss", category = "Privilege", coinPrice = 2000L, diamondValue = 1600L, iconKey = "kiss", luckyReturnEnabled = false, unlit = false, sortOrder = 60L)
+)
+
+data class ShopItem(
+    val id: String,
+    val name: String,
+    val category: String, // "RIDE" or "FRAME"
+    val coinPrice: Long,
+    val iconKey: String,
+    val tagline: String,
+    val badgeText: String = ""
+)
+
+val BUILT_IN_SHOP_ITEMS: List<ShopItem> = listOf(
+    ShopItem(
+        id = "ride_lion",
+        name = "Royal Lion (Sher)",
+        category = "RIDE",
+        coinPrice = 50_000L,
+        iconKey = "lion",
+        tagline = "Roaring golden lion grand room entrance for Hosts & VIPs",
+        badgeText = "VIP ENTRY"
+    ),
+    ShopItem(
+        id = "ride_car",
+        name = "Luxury Sports Car",
+        category = "RIDE",
+        coinPrice = 50_000L,
+        iconKey = "car",
+        tagline = "Neon supercar headlights arrival banner across every room",
+        badgeText = "SUPERCAR"
+    ),
+    ShopItem(
+        id = "ride_motorcycle",
+        name = "Super Motorcycle",
+        category = "RIDE",
+        coinPrice = 30_000L,
+        iconKey = "motorcycle",
+        tagline = "High-speed turbo bike entrance effect when joining any room",
+        badgeText = "TURBO"
+    ),
+    ShopItem(
+        id = "ride_cycle",
+        name = "Golden Cycle",
+        category = "RIDE",
+        coinPrice = 20_000L,
+        iconKey = "cycle",
+        tagline = "Sparkling starlight cycle arrival animation on room entry",
+        badgeText = "ENTRY"
+    ),
+    ShopItem(
+        id = "frame_royal_gold",
+        name = "Royal Gold Frame",
+        category = "FRAME",
+        coinPrice = 10_000L,
+        iconKey = "royal_gold",
+        tagline = "Glowing gold aura ring framing your avatar in rooms & chats",
+        badgeText = "HOST FRAME"
+    ),
+    ShopItem(
+        id = "frame_flame_host",
+        name = "Flame Host Frame",
+        category = "FRAME",
+        coinPrice = 10_000L,
+        iconKey = "flame_host",
+        tagline = "Ruby-gold fire halo ring for star hosts & loyal senders",
+        badgeText = "HOT"
+    ),
+    ShopItem(
+        id = "frame_neon_cyber",
+        name = "Neon Cyber Frame",
+        category = "FRAME",
+        coinPrice = 10_000L,
+        iconKey = "neon_cyber",
+        tagline = "Electric violet-cyan cyber border around your live avatar",
+        badgeText = "NEON"
+    ),
+    ShopItem(
+        id = "frame_crown_vip",
+        name = "Crown VIP Frame",
+        category = "FRAME",
+        coinPrice = 10_000L,
+        iconKey = "crown_vip",
+        tagline = "Diamond & crown crest portrait frame for Hosts & friends",
+        badgeText = "CROWN"
+    )
+)
+
+fun findShopItemById(itemId: String): ShopItem? =
+    BUILT_IN_SHOP_ITEMS.firstOrNull { it.id == itemId }
+
+
+

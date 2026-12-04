@@ -84,9 +84,12 @@ fun AdminFinanceAndSettingsTab(
 ) {
     var holderNameInput by remember(settings.depositHolderName) { mutableStateOf(settings.depositHolderName.ifBlank { "Nash" }) }
     var jazzCashInput by remember(settings.depositJazzCashNumber) { mutableStateOf(settings.depositJazzCashNumber) }
+    var jazzCashMerchantIdInput by remember(settings.depositJazzCashMerchantId) { mutableStateOf(settings.depositJazzCashMerchantId) }
     var easyPaisaInput by remember(settings.depositEasyPaisaNumber) { mutableStateOf(settings.depositEasyPaisaNumber) }
+    var easyPaisaMerchantIdInput by remember(settings.depositEasyPaisaMerchantId) { mutableStateOf(settings.depositEasyPaisaMerchantId) }
     var bankAccountInput by remember(settings.depositBankAccountNumber) { mutableStateOf(settings.depositBankAccountNumber) }
     var bankNameInput by remember(settings.depositBankName) { mutableStateOf(settings.depositBankName) }
+    var bankMerchantIdInput by remember(settings.depositBankMerchantId) { mutableStateOf(settings.depositBankMerchantId) }
     var binanceUsdtInput by remember(settings.depositBinanceUsdtAddress) { mutableStateOf(settings.depositBinanceUsdtAddress) }
     var binanceNetworkInput by remember(settings.depositBinanceUsdtNetwork) {
         mutableStateOf(settings.depositBinanceUsdtNetwork.ifBlank { "TRC20" })
@@ -110,6 +113,13 @@ fun AdminFinanceAndSettingsTab(
     var agenciesEnabled by remember(settings) { mutableStateOf(settings.agenciesEnabled) }
     var referralsEnabled by remember(settings) { mutableStateOf(settings.referralsEnabled) }
     var rewardsEnabled by remember(settings) { mutableStateOf(settings.rewardsEnabled) }
+    var luckyPlayEnabled by remember(settings) { mutableStateOf(settings.luckyPlayEnabled) }
+    var luckyBackGiftEnabled by remember(settings) { mutableStateOf(settings.luckyBackGiftEnabled) }
+    var luckyWinChanceInput by remember(settings) { mutableStateOf(settings.luckyWinChancePercent.toString()) }
+    var luckyBackGiftChanceInput by remember(settings) { mutableStateOf(settings.luckyBackGiftChancePercent.toString()) }
+    var luckyTargetInput by remember(settings) { mutableStateOf(settings.luckyGiftTasksTargetCoins.toString()) }
+    var luckyRewardInput by remember(settings) { mutableStateOf(settings.luckyGiftTasksRewardCoins.toString()) }
+    var luckyMaxMultInput by remember(settings) { mutableStateOf(settings.luckyMaxMultiplier.toString()) }
     var welcomeCoins by remember(settings) { mutableStateOf(settings.welcomeCoins.toString()) }
 
     var depositFilter by remember { mutableStateOf("ALL") }
@@ -152,7 +162,7 @@ fun AdminFinanceAndSettingsTab(
                             Icon(Icons.Filled.AccountBalance, contentDescription = null, tint = StarGold)
                             Spacer(modifier = Modifier.width(8.dp))
                             Text(
-                                text = "Deposit Wallet Numbers",
+                                text = "Deposit Wallets & Merchant IDs",
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.Bold
                             )
@@ -197,6 +207,16 @@ fun AdminFinanceAndSettingsTab(
                             .testTag("admin_deposit_jazzcash_input")
                     )
                     OutlinedTextField(
+                        value = jazzCashMerchantIdInput,
+                        onValueChange = { jazzCashMerchantIdInput = it.take(80) },
+                        label = { Text("JazzCash Merchant ID / Till ID") },
+                        placeholder = { Text("e.g. JC-MERCHANT-9081 or Till ID") },
+                        singleLine = true,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("admin_deposit_jazzcash_merchant_input")
+                    )
+                    OutlinedTextField(
                         value = easyPaisaInput,
                         onValueChange = { easyPaisaInput = it.take(40) },
                         label = { Text("EasyPaisa Number") },
@@ -206,6 +226,16 @@ fun AdminFinanceAndSettingsTab(
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag("admin_deposit_easypaisa_input")
+                    )
+                    OutlinedTextField(
+                        value = easyPaisaMerchantIdInput,
+                        onValueChange = { easyPaisaMerchantIdInput = it.take(80) },
+                        label = { Text("EasyPaisa Merchant ID / Till ID") },
+                        placeholder = { Text("e.g. EP-MERCHANT-4412 or Till ID") },
+                        singleLine = true,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("admin_deposit_easypaisa_merchant_input")
                     )
                     OutlinedTextField(
                         value = bankAccountInput,
@@ -226,6 +256,16 @@ fun AdminFinanceAndSettingsTab(
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag("admin_deposit_bank_name_input")
+                    )
+                    OutlinedTextField(
+                        value = bankMerchantIdInput,
+                        onValueChange = { bankMerchantIdInput = it.take(80) },
+                        label = { Text("Bank Merchant ID / Raast / Pay ID") },
+                        placeholder = { Text("e.g. BANK-MERCH-7710 or Raast Merchant ID") },
+                        singleLine = true,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("admin_deposit_bank_merchant_input")
                     )
                     Text(
                         text = "Binance USDT Wallet",
@@ -270,9 +310,12 @@ fun AdminFinanceAndSettingsTab(
                                 settings.copy(
                                     depositHolderName = resolvedHolder,
                                     depositJazzCashNumber = jazzCashInput.trim(),
+                                    depositJazzCashMerchantId = jazzCashMerchantIdInput.trim(),
                                     depositEasyPaisaNumber = easyPaisaInput.trim(),
+                                    depositEasyPaisaMerchantId = easyPaisaMerchantIdInput.trim(),
                                     depositBankAccountNumber = bankAccountInput.trim(),
                                     depositBankName = bankNameInput.trim(),
+                                    depositBankMerchantId = bankMerchantIdInput.trim(),
                                     depositBinanceUsdtAddress = binanceUsdtInput.trim(),
                                     depositBinanceUsdtNetwork = binanceNetworkInput.trim().ifBlank { "TRC20" }
                                 )
@@ -283,7 +326,7 @@ fun AdminFinanceAndSettingsTab(
                             .fillMaxWidth()
                             .testTag("admin_save_deposit_wallets_button")
                     ) {
-                        Text("Save ${holderNameInput.ifBlank { "Nash" }} Deposit Wallets", fontWeight = FontWeight.Bold)
+                        Text("Save ${holderNameInput.ifBlank { "Nash" }} Wallets & Merchant IDs", fontWeight = FontWeight.Bold)
                     }
                 }
             }
@@ -373,6 +416,14 @@ fun AdminFinanceAndSettingsTab(
                                     text = "${dep.paymentMethod} → ${dep.receiverName}: ${dep.receiverAccount}",
                                     style = MaterialTheme.typography.labelMedium
                                 )
+                                if (dep.receiverMerchantId.isNotBlank()) {
+                                    Text(
+                                        text = "Merchant ID: ${dep.receiverMerchantId}",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = StarGold,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
                                 Text(
                                     text = if (dep.paymentMethod == "Binance USDT") {
                                         "TxID: ${dep.cidNumber} • Pay ID/Phone: ${dep.senderPhone}"
@@ -507,6 +558,66 @@ fun AdminFinanceAndSettingsTab(
                         Switch(checked = referralsEnabled, onCheckedChange = { referralsEnabled = it })
                     }
                     Row(horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                        Text("Lucky Play & Return Awards")
+                        Switch(
+                            checked = luckyPlayEnabled,
+                            onCheckedChange = { luckyPlayEnabled = it },
+                            modifier = Modifier.testTag("admin_lucky_play_switch")
+                        )
+                    }
+                    Row(horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                        Text("Back-Gift Awards to Bag")
+                        Switch(
+                            checked = luckyBackGiftEnabled,
+                            onCheckedChange = { luckyBackGiftEnabled = it },
+                            modifier = Modifier.testTag("admin_back_gift_switch")
+                        )
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                        OutlinedTextField(
+                            value = luckyWinChanceInput,
+                            onValueChange = { luckyWinChanceInput = it.filter { c -> c.isDigit() } },
+                            label = { Text("Win Chance %") },
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            singleLine = true,
+                            modifier = Modifier.weight(1f)
+                        )
+                        OutlinedTextField(
+                            value = luckyBackGiftChanceInput,
+                            onValueChange = { luckyBackGiftChanceInput = it.filter { c -> c.isDigit() } },
+                            label = { Text("Back-Gift %") },
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            singleLine = true,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                        OutlinedTextField(
+                            value = luckyTargetInput,
+                            onValueChange = { luckyTargetInput = it.filter { c -> c.isDigit() } },
+                            label = { Text("Lucky Task Target Coins") },
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            singleLine = true,
+                            modifier = Modifier.weight(1f).testTag("admin_lucky_target_input")
+                        )
+                        OutlinedTextField(
+                            value = luckyRewardInput,
+                            onValueChange = { luckyRewardInput = it.filter { c -> c.isDigit() } },
+                            label = { Text("Daily Reward Coins") },
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            singleLine = true,
+                            modifier = Modifier.weight(1f).testTag("admin_lucky_reward_input")
+                        )
+                    }
+                    OutlinedTextField(
+                        value = luckyMaxMultInput,
+                        onValueChange = { luckyMaxMultInput = it.filter { c -> c.isDigit() } },
+                        label = { Text("Max Lucky Return Multiplier (x)") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth().testTag("admin_lucky_max_mult_input")
+                    )
+                    Row(horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
                         Text("Maintenance Mode (Locks Non-Admin App)", color = if (maintenanceMode) CoralPulse else MaterialTheme.colorScheme.onSurface)
                         Switch(checked = maintenanceMode, onCheckedChange = { maintenanceMode = it })
                     }
@@ -524,6 +635,11 @@ fun AdminFinanceAndSettingsTab(
                             val maxW = (maxWithdraw.toLongOrNull() ?: minW).coerceAtLeast(minW)
                             val minStake = (gamesMinStakeInput.toLongOrNull() ?: 10L).coerceIn(1L, 100_000L)
                             val maxStake = (gamesMaxStakeInput.toLongOrNull() ?: 1000L).coerceIn(minStake, 1_000_000L)
+                            val luckyTarget = (luckyTargetInput.toLongOrNull() ?: 10_000L).coerceIn(100L, 10_000_000L)
+                            val luckyReward = (luckyRewardInput.toLongOrNull() ?: 5550L).coerceIn(0L, 1_000_000L)
+                            val luckyMaxMult = (luckyMaxMultInput.toLongOrNull() ?: 50L).coerceIn(2L, 500L)
+                            val winPct = (luckyWinChanceInput.toLongOrNull() ?: 85L).coerceIn(1L, 100L)
+                            val backGiftPct = (luckyBackGiftChanceInput.toLongOrNull() ?: 70L).coerceIn(0L, 100L)
                             onSaveSettings(
                                 settings.copy(
                                     defaultAgencyCommissionPercent = (commission.toLongOrNull() ?: 10L).coerceIn(0L, 50L),
@@ -535,9 +651,12 @@ fun AdminFinanceAndSettingsTab(
                                     paymentGatewayLabel = gatewayLabel.ifBlank { "JazzCash • EasyPaisa • Bank • Binance USDT" },
                                     depositHolderName = holderNameInput.trim().ifBlank { "Nash" },
                                     depositJazzCashNumber = jazzCashInput.trim(),
+                                    depositJazzCashMerchantId = jazzCashMerchantIdInput.trim(),
                                     depositEasyPaisaNumber = easyPaisaInput.trim(),
+                                    depositEasyPaisaMerchantId = easyPaisaMerchantIdInput.trim(),
                                     depositBankAccountNumber = bankAccountInput.trim(),
                                     depositBankName = bankNameInput.trim(),
+                                    depositBankMerchantId = bankMerchantIdInput.trim(),
                                     depositBinanceUsdtAddress = binanceUsdtInput.trim(),
                                     depositBinanceUsdtNetwork = binanceNetworkInput.trim().ifBlank { "TRC20" },
                                     paymentGatewayEnabled = gatewayEnabled,
@@ -547,6 +666,13 @@ fun AdminFinanceAndSettingsTab(
                                     agenciesEnabled = agenciesEnabled,
                                     referralsEnabled = referralsEnabled,
                                     rewardsEnabled = rewardsEnabled,
+                                    luckyPlayEnabled = luckyPlayEnabled,
+                                    luckyBackGiftEnabled = luckyBackGiftEnabled,
+                                    luckyWinChancePercent = winPct,
+                                    luckyBackGiftChancePercent = backGiftPct,
+                                    luckyGiftTasksTargetCoins = luckyTarget,
+                                    luckyGiftTasksRewardCoins = luckyReward,
+                                    luckyMaxMultiplier = luckyMaxMult,
                                     maintenanceMode = maintenanceMode,
                                     maintenanceMessage = maintenanceMessageInput.trim().ifBlank {
                                         "Live Star is currently under scheduled maintenance. Please check back shortly."
@@ -558,6 +684,7 @@ fun AdminFinanceAndSettingsTab(
                         colors = ButtonDefaults.buttonColors(containerColor = ElectricViolet),
                         modifier = Modifier
                             .fillMaxWidth()
+                            .height(48.dp)
                             .testTag("admin_save_all_settings_button")
                     ) { Text("Save All Platform Settings") }
                 }
@@ -569,7 +696,19 @@ fun AdminFinanceAndSettingsTab(
             Text("Transaction Ledger (${filteredTransactions.size})", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
             LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(top = 6.dp)) {
                 items(
-                    listOf("ALL", "RECHARGE", "GIFT_SENT", "GIFT_RECEIVED", "GAME_PLAY", "REWARD_CLAIM", "REFERRAL_BONUS", "ADMIN_ADJUST")
+                    listOf(
+                        "ALL",
+                        "RECHARGE",
+                        "GIFT_SENT",
+                        "BAG_GIFT_SENT",
+                        "GIFT_RECEIVED",
+                        "LUCKY_GIFT_REWARD",
+                        "LUCKY_TASK_REWARD",
+                        "GAME_PLAY",
+                        "REWARD_CLAIM",
+                        "REFERRAL_BONUS",
+                        "ADMIN_ADJUST"
+                    )
                 ) { t ->
                     FilterChip(selected = txTypeFilter == t, onClick = { txTypeFilter = t }, label = { Text(t) })
                 }

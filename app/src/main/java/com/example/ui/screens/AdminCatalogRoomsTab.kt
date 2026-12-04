@@ -452,16 +452,18 @@ fun AdminRoomsAndBannersTab(
 fun AdminGiftsAndPackagesTab(
     gifts: List<VirtualGift>,
     packages: List<RechargePackage>,
-    onSaveGift: (String?, String, String, Long, Long, String, Boolean) -> Unit,
+    onSaveGift: (String?, String, String, Long, Long, String, Boolean, Boolean, Boolean) -> Unit,
     onDeleteGift: (String) -> Unit,
     onSavePackage: (String?, String, Long, Long, Double, String, Boolean) -> Unit,
     onDeletePackage: (String) -> Unit
 ) {
     var giftName by remember { mutableStateOf("") }
-    var giftCategory by remember { mutableStateOf("VIP") }
+    var giftCategory by remember { mutableStateOf("Lucky") }
     var giftPrice by remember { mutableStateOf("100") }
     var giftEarnedValue by remember { mutableStateOf("80") }
     var giftIcon by remember { mutableStateOf("crown") }
+    var giftLuckyReturn by remember { mutableStateOf(true) }
+    var giftUnlit by remember { mutableStateOf(false) }
     var editingGift by remember { mutableStateOf<VirtualGift?>(null) }
 
     var pkgTitle by remember { mutableStateOf("") }
@@ -471,8 +473,12 @@ fun AdminGiftsAndPackagesTab(
     var pkgBadge by remember { mutableStateOf("Custom") }
     var editingPkg by remember { mutableStateOf<RechargePackage?>(null) }
 
-    val giftIcons = listOf("rose", "heart", "crown", "rocket", "castle", "coin")
-    val giftCategories = listOf("Classic", "Luxury", "VIP")
+    val giftIcons = listOf(
+        "pop_pass", "crown", "hippo", "bear", "diamond", "swan",
+        "grapes", "cherry", "kiss", "rose", "clap", "lollipop",
+        "heart", "rocket", "castle", "coin"
+    )
+    val giftCategories = listOf("New", "Gift", "Lucky", "Lucky Play", "Engagement", "Fan Club", "Privilege")
 
     LazyColumn(
         contentPadding = PaddingValues(16.dp),
@@ -514,16 +520,32 @@ fun AdminGiftsAndPackagesTab(
                             FilterChip(selected = giftIcon == key, onClick = { giftIcon = key }, label = { Text(key) })
                         }
                     }
+                    Row(horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                        Text("Lucky Return Award", style = MaterialTheme.typography.bodyMedium)
+                        Switch(
+                            checked = giftLuckyReturn,
+                            onCheckedChange = { giftLuckyReturn = it },
+                            modifier = Modifier.testTag("admin_create_gift_lucky_switch")
+                        )
+                    }
+                    Row(horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                        Text("Mark as Unlit (Gallery Lock)", style = MaterialTheme.typography.bodyMedium)
+                        Switch(
+                            checked = giftUnlit,
+                            onCheckedChange = { giftUnlit = it },
+                            modifier = Modifier.testTag("admin_create_gift_unlit_switch")
+                        )
+                    }
                     Button(
                         onClick = {
                             val price = (giftPrice.toLongOrNull() ?: 50L).coerceAtLeast(1L)
                             val earned = (giftEarnedValue.toLongOrNull() ?: (price * 8L / 10L)).coerceAtLeast(1L)
                             if (giftName.isNotBlank()) {
-                                onSaveGift(null, giftName, giftCategory, price, earned, giftIcon, true)
+                                onSaveGift(null, giftName, giftCategory, price, earned, giftIcon, true, giftLuckyReturn, giftUnlit)
                                 giftName = ""
                             }
                         },
-                        modifier = Modifier.fillMaxWidth().testTag("admin_create_gift_button")
+                        modifier = Modifier.fillMaxWidth().height(48.dp).testTag("admin_create_gift_button")
                     ) { Text("Create Virtual Gift") }
                 }
             }
@@ -540,14 +562,46 @@ fun AdminGiftsAndPackagesTab(
                             GiftBadge(iconKey = gift.iconKey, size = 40.dp)
                             Spacer(modifier = Modifier.width(10.dp))
                             Column {
-                                Text("${gift.name} (${gift.category})", fontWeight = FontWeight.Bold)
+                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    Text("${gift.name} (${gift.category})", fontWeight = FontWeight.Bold)
+                                    if (gift.luckyReturnEnabled) {
+                                        Surface(color = StarGold.copy(alpha = 0.2f), shape = RoundedCornerShape(50)) {
+                                            Text(
+                                                text = "Lucky",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = StarGold,
+                                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                            )
+                                        }
+                                    }
+                                    if (gift.unlit) {
+                                        Surface(color = ElectricViolet.copy(alpha = 0.2f), shape = RoundedCornerShape(50)) {
+                                            Text(
+                                                text = "Unlit",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = CyanGlow,
+                                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                            )
+                                        }
+                                    }
+                                }
                                 Text("${gift.coinPrice} Coins → ${gift.diamondValue} Earned", style = MaterialTheme.typography.labelSmall, color = CyanGlow)
                             }
                         }
                         Switch(
                             checked = gift.active,
                             onCheckedChange = {
-                                onSaveGift(gift.id, gift.name, gift.category, gift.coinPrice, gift.diamondValue, gift.iconKey, it)
+                                onSaveGift(
+                                    gift.id,
+                                    gift.name,
+                                    gift.category,
+                                    gift.coinPrice,
+                                    gift.diamondValue,
+                                    gift.iconKey,
+                                    it,
+                                    gift.luckyReturnEnabled,
+                                    gift.unlit
+                                )
                             }
                         )
                     }
@@ -708,11 +762,13 @@ fun AdminGiftsAndPackagesTab(
 
     editingGift?.let { target ->
         var editName by remember(target.id) { mutableStateOf(target.name) }
-        var editCat by remember(target.id) { mutableStateOf(target.category.ifBlank { "Classic" }) }
+        var editCat by remember(target.id) { mutableStateOf(target.category.ifBlank { "Lucky" }) }
         var editPrice by remember(target.id) { mutableStateOf(target.coinPrice.toString()) }
         var editEarned by remember(target.id) { mutableStateOf(target.diamondValue.toString()) }
         var editIcon by remember(target.id) { mutableStateOf(target.iconKey.ifBlank { "rose" }) }
         var editActive by remember(target.id) { mutableStateOf(target.active) }
+        var editLuckyReturn by remember(target.id) { mutableStateOf(target.luckyReturnEnabled) }
+        var editUnlit by remember(target.id) { mutableStateOf(target.unlit) }
         AlertDialog(
             onDismissRequest = { editingGift = null },
             title = { Text("Edit Virtual Gift", fontWeight = FontWeight.Bold) },
@@ -732,6 +788,14 @@ fun AdminGiftsAndPackagesTab(
                         }
                     }
                     Row(horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                        Text("Lucky Return Award")
+                        Switch(checked = editLuckyReturn, onCheckedChange = { editLuckyReturn = it })
+                    }
+                    Row(horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                        Text("Unlit Tag (Gallery Unlock)")
+                        Switch(checked = editUnlit, onCheckedChange = { editUnlit = it })
+                    }
+                    Row(horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
                         Text("Active in Live Room")
                         Switch(checked = editActive, onCheckedChange = { editActive = it })
                     }
@@ -748,7 +812,9 @@ fun AdminGiftsAndPackagesTab(
                                 (editPrice.toLongOrNull() ?: target.coinPrice).coerceAtLeast(1L),
                                 (editEarned.toLongOrNull() ?: target.diamondValue).coerceAtLeast(1L),
                                 editIcon,
-                                editActive
+                                editActive,
+                                editLuckyReturn,
+                                editUnlit
                             )
                             editingGift = null
                         }

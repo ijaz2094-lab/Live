@@ -43,6 +43,16 @@
         "activeLiveMonthsCompleted": { "type": "integer", "description": "Number of active live months completed toward referral bonus" },
         "referredByUserId": { "type": "string", "description": "UID of referrer user" },
         "referredByStarId": { "type": "string", "description": "Star ID of referrer user" },
+        "xpPoints": { "type": "integer", "description": "Gifting XP points accumulated by user" },
+        "unlockedGiftIds": { "type": "array", "description": "Lit / unlocked Gift Gallery IDs" },
+        "luckyPlaysCount": { "type": "integer", "description": "Total Lucky Play gift spins played" },
+        "luckyTotalWonCoins": { "type": "integer", "description": "Cumulative return bonus coins won via Lucky Play" },
+        "dailyLuckyGiftSpentCoins": { "type": "integer", "description": "Daily coins spent on Lucky Gifts toward Lucky Gift Tasks reward" },
+        "lastLuckyTaskClaimDate": { "type": "string", "description": "YYYY-MM-DD date daily Lucky Gift Tasks reward was claimed" },
+        "bagGiftCounts": { "type": "object", "description": "Map of giftId -> quantity of free Back-Gifts won via Lucky Play stored in user Bag" },
+        "ownedShopItemIds": { "type": "array", "description": "Purchased Entrance Rides and Avatar Frames owned by user" },
+        "equippedRideId": { "type": "string", "description": "Currently equipped room entrance Ride ID" },
+        "equippedFrameId": { "type": "string", "description": "Currently equipped avatar Frame ID" },
         "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp" },
         "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp" }
       },
@@ -139,7 +149,15 @@
         "giftId": { "type": "string" },
         "giftName": { "type": "string" },
         "giftCoins": { "type": "integer" },
+        "giftCount": { "type": "integer" },
+        "luckyReturnCoins": { "type": "integer" },
+        "luckyMultiplierLabel": { "type": "string" },
+        "backGiftName": { "type": "string" },
+        "recipientId": { "type": "string" },
+        "recipientName": { "type": "string" },
         "pkSide": { "type": "string", "enum": ["", "LEFT", "RIGHT"] },
+        "entryRideId": { "type": "string" },
+        "entryRideName": { "type": "string" },
         "createdAt": { "type": "string", "format": "date-time" }
       },
       "required": ["roomId", "senderId", "senderName", "text", "messageType", "giftCoins", "createdAt"]
@@ -188,6 +206,9 @@
         "coinPrice": { "type": "integer" },
         "diamondValue": { "type": "integer" },
         "iconKey": { "type": "string" },
+        "luckyReturnEnabled": { "type": "boolean" },
+        "unlit": { "type": "boolean" },
+        "sortOrder": { "type": "integer" },
         "active": { "type": "boolean" },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
@@ -218,7 +239,7 @@
         "userId": { "type": "string" },
         "counterpartyId": { "type": "string" },
         "roomId": { "type": "string" },
-        "type": { "type": "string", "enum": ["RECHARGE", "GIFT_SENT", "GIFT_RECEIVED", "AGENCY_COMMISSION", "ADMIN_ADJUST", "GAME_PLAY", "REWARD_CLAIM", "REFERRAL_BONUS"] },
+        "type": { "type": "string", "enum": ["RECHARGE", "GIFT_SENT", "GIFT_RECEIVED", "BAG_GIFT_SENT", "AGENCY_COMMISSION", "ADMIN_ADJUST", "GAME_PLAY", "REWARD_CLAIM", "REFERRAL_BONUS", "LUCKY_GIFT_REWARD", "LUCKY_TASK_REWARD", "SHOP_PURCHASE", "SHOP_GIFT"] },
         "coinsDelta": { "type": "integer" },
         "diamondsDelta": { "type": "integer" },
         "amountUsd": { "type": "number" },
@@ -263,6 +284,7 @@
         "paymentMethod": { "type": "string", "enum": ["JazzCash", "EasyPaisa", "Bank Account", "Binance USDT"] },
         "receiverName": { "type": "string" },
         "receiverAccount": { "type": "string" },
+        "receiverMerchantId": { "type": "string", "description": "Admin Merchant ID for JazzCash, EasyPaisa, or Bank Account" },
         "cidNumber": { "type": "string" },
         "senderPhone": { "type": "string" },
         "screenshotUrl": { "type": "string" },
@@ -362,7 +384,10 @@
         "senderName": { "type": "string" },
         "recipientId": { "type": "string" },
         "text": { "type": "string" },
-        "messageType": { "type": "string", "enum": ["TEXT", "STICKER"] },
+        "messageType": { "type": "string", "enum": ["TEXT", "STICKER", "GIFT"] },
+        "giftId": { "type": "string" },
+        "giftName": { "type": "string" },
+        "giftCoins": { "type": "integer" },
         "createdAt": { "type": "string", "format": "date-time" }
       },
       "required": ["conversationId", "participantIds", "senderId", "senderName", "recipientId", "text", "messageType", "createdAt"]
@@ -417,9 +442,12 @@
         "welcomeCoins": { "type": "integer" },
         "depositHolderName": { "type": "string" },
         "depositJazzCashNumber": { "type": "string" },
+        "depositJazzCashMerchantId": { "type": "string" },
         "depositEasyPaisaNumber": { "type": "string" },
+        "depositEasyPaisaMerchantId": { "type": "string" },
         "depositBankAccountNumber": { "type": "string" },
         "depositBankName": { "type": "string" },
+        "depositBankMerchantId": { "type": "string" },
         "depositBinanceUsdtAddress": { "type": "string" },
         "depositBinanceUsdtNetwork": { "type": "string" },
         "liveHourlyRewardCoins": { "type": "integer", "description": "Coins rewarded when completing 1 hour Live Room mission" },
@@ -437,6 +465,15 @@
         "gamesMaxStakeCoins": { "type": "integer", "description": "Maximum allowed coin bet stake in games" },
         "agenciesEnabled": { "type": "boolean", "description": "Global switch allowing agency creation and management" },
         "referralsEnabled": { "type": "boolean", "description": "Global switch enabling the $25 invite referral program" },
+        "luckyPlayEnabled": { "type": "boolean", "description": "Global switch enabling Lucky Play return gifting awards" },
+        "luckyGiftTasksTargetCoins": { "type": "integer", "description": "Daily lucky gifting spend target to unlock Lucky Gift Tasks reward" },
+        "luckyGiftTasksRewardCoins": { "type": "integer", "description": "Daily Lucky Gift Tasks bonus coin reward (default 5550)" },
+        "luckyMaxMultiplier": { "type": "integer", "description": "Max return multiplier in Lucky Play (default 50x)" },
+        "luckyBackGiftEnabled": { "type": "boolean", "description": "Award free Back-Gift items into sender Bag during Lucky Play" },
+        "luckyWinChancePercent": { "type": "integer", "description": "Coin return probability percentage (1-100) for Lucky Play" },
+        "luckyBackGiftChancePercent": { "type": "integer", "description": "Probability percentage (0-100) to also drop a Back-Gift item into Bag" },
+        "shopEnabled": { "type": "boolean", "description": "Global switch enabling VIP Entrance Rides and Avatar Frames Shop" },
+        "disabledGiftCategories": { "type": "array", "description": "Gift menu categories hidden or disabled from Control Room" },
         "maintenanceMessage": { "type": "string", "description": "Custom maintenance notice shown to non-admin users" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
@@ -491,6 +528,32 @@
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["referrerId", "referrerName", "referrerStarId", "referredUserId", "referredUserName", "referredUserStarId", "rewardUsd", "requiredMonths", "minMonthlyLiveHours", "completedMonths", "currentMonthLiveMinutes", "status", "createdAt", "updatedAt"]
+    },
+    "LuckyPlayRecord": {
+      "title": "LuckyPlayRecord",
+      "description": "Auto-recorded Lucky Play gifting spin and return coin award.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "roomId": { "type": "string" },
+        "roomTitle": { "type": "string" },
+        "recipientId": { "type": "string" },
+        "recipientName": { "type": "string" },
+        "giftId": { "type": "string" },
+        "giftName": { "type": "string" },
+        "giftIconKey": { "type": "string" },
+        "quantity": { "type": "integer" },
+        "spentCoins": { "type": "integer" },
+        "returnCoins": { "type": "integer" },
+        "multiplierLabel": { "type": "string" },
+        "isLuckyPlay": { "type": "boolean" },
+        "backGiftId": { "type": "string" },
+        "backGiftName": { "type": "string" },
+        "backGiftIconKey": { "type": "string" },
+        "fromBag": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "roomId", "giftId", "giftName", "quantity", "spentCoins", "returnCoins", "isLuckyPlay", "createdAt"]
     }
   },
   "firestore": {
@@ -501,6 +564,10 @@
     "/users/{userId}/private/{docId}": {
       "schema": "UserPrivateInfo",
       "description": "Private PII and payout configuration isolated per user."
+    },
+    "/users/{userId}/lucky_plays/{playId}": {
+      "schema": "LuckyPlayRecord",
+      "description": "Auto-recorded Lucky Play spins and return awards owned by the user."
     },
     "/live_rooms/{roomId}": {
       "schema": "LiveRoom",

@@ -9,6 +9,7 @@ import com.example.data.model.DepositRequest
 import com.example.data.model.PlatformSettings
 import com.example.data.model.RechargePackage
 import com.example.data.model.ReferralRecord
+import com.example.data.model.ShopItem
 import com.example.data.model.UserProfile
 import com.example.data.model.VirtualGift
 import com.example.data.model.WalletTransaction
@@ -331,6 +332,38 @@ class WalletAgencyViewModel(
                 .onFailure {
                     _statusMessage.value = it.localizedMessage ?: "Invalid referral code"
                 }
+        }
+    }
+
+    fun purchaseShopItem(
+        currentUser: UserProfile,
+        item: ShopItem,
+        targetRecipient: UserProfile? = null,
+        equipImmediately: Boolean = true,
+        settings: PlatformSettings = PlatformSettings()
+    ) {
+        viewModelScope.launch {
+            repo.purchaseShopItem(
+                currentUser = currentUser,
+                item = item,
+                targetRecipient = targetRecipient,
+                equipImmediately = equipImmediately,
+                settings = settings
+            )
+                .onSuccess { msg -> _statusMessage.value = msg }
+                .onFailure { _statusMessage.value = it.localizedMessage ?: "Shop purchase failed" }
+        }
+    }
+
+    fun equipShopItem(
+        currentUser: UserProfile,
+        item: ShopItem,
+        unequip: Boolean = false
+    ) {
+        viewModelScope.launch {
+            repo.equipShopItem(currentUser, item, unequip)
+                .onSuccess { msg -> _statusMessage.value = msg }
+                .onFailure { _statusMessage.value = it.localizedMessage ?: "Failed to update equipment" }
         }
     }
 }

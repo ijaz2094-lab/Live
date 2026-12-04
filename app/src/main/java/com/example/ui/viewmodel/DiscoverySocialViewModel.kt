@@ -9,11 +9,15 @@ import com.example.data.model.DirectConversation
 import com.example.data.model.DirectMessage
 import com.example.data.model.FollowRelation
 import com.example.data.model.LiveRoom
+import com.example.data.model.LuckyPlayRecord
+import com.example.data.model.LuckyPlayResult
+import com.example.data.model.PlatformSettings
 import com.example.data.model.PromoBanner
 import com.example.data.model.ReportTicket
 import com.example.data.model.UiState
 import com.example.data.model.UserPrivateInfo
 import com.example.data.model.UserProfile
+import com.example.data.model.VirtualGift
 import com.example.data.model.defaultCrownSeatsForTotal
 import com.example.data.repository.AdminRepository
 import com.example.data.repository.LiveRoomRepository
@@ -127,6 +131,14 @@ class DiscoverySocialViewModel(
         return userRepo.observeDirectMessages(convId, currentUserId)
             .catch { unwrapFirestoreError(it) }
     }
+
+    fun observeLuckyPlays(userId: String): Flow<List<LuckyPlayRecord>> =
+        roomRepo.observeUserLuckyPlays(userId)
+            .catch { emit(emptyList()) }
+
+    val gifts: StateFlow<List<VirtualGift>> = walletRepo.observeActiveGifts()
+        .catch { emit(emptyList()) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), emptyList())
 
     init {
         viewModelScope.launch {
@@ -266,6 +278,41 @@ class DiscoverySocialViewModel(
         viewModelScope.launch {
             userRepo.sendDirectMessage(sender, recipient, text, messageType)
                 .onFailure { _actionMessage.value = it.localizedMessage ?: "Failed to send message" }
+        }
+    }
+
+    fun sendDirectChatGift(
+        sender: UserProfile,
+        recipient: UserProfile,
+        gift: VirtualGift,
+        quantity: Long = 1L,
+        settings: PlatformSettings = PlatformSettings(),
+        useFromBag: Boolean = false,
+        onResult: (LuckyPlayResult) -> Unit = {}
+    ) {
+        viewModelScope.launch {
+            roomRepo.sendDirectChatGift(
+                sender = sender,
+                recipient = recipient,
+                gift = gift,
+                quantity = quantity,
+                settings = settings,
+                useFromBag = useFromBag
+            )
+                .onSuccess { result ->
+                    onResult(result)
+                    _actionMessage.value = when {
+                        result.fromBag -> "Sent ${result.quantity}x ${result.giftName} from your Bag to ${recipient.displayName}!"
+                        result.returnCoins > 0L && result.backGiftName.isNotBlank() ->
+                            "Lucky Win! +${result.returnCoins} Coins & +1 Back Gift (${result.backGiftName})!"
+                        result.returnCoins > 0L ->
+                            "Lucky Win! +${result.returnCoins} Coins returned (${result.multiplierLabel})"
+                        result.backGiftName.isNotBlank() ->
+                            "Back Gift Won! +1 ${result.backGiftName} added to your Bag!"
+                        else -> "Sent ${result.quantity}x ${result.giftName} to ${recipient.displayName}!"
+                    }
+                }
+                .onFailure { _actionMessage.value = it.localizedMessage ?: "Failed to send chat gift" }
         }
     }
 

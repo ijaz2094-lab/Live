@@ -55,6 +55,7 @@ import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.Stop
+import androidx.compose.material.icons.filled.Storefront
 import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material3.Badge
@@ -93,6 +94,7 @@ import com.example.data.model.GuestSeat
 import com.example.data.model.LiveAudioCall
 import com.example.data.model.LiveMessage
 import com.example.data.model.LiveRoom
+import com.example.data.model.PlatformSettings
 import com.example.data.model.UserProfile
 import com.example.ui.components.ChatOverlay
 import com.example.ui.components.LocalIsInPipMode
@@ -124,6 +126,8 @@ fun VideoLiveRoomContent(
     speakerEnabled: Boolean = true,
     isFollowingHost: Boolean = false,
     pipEnabled: Boolean = true,
+    platformSettings: PlatformSettings = PlatformSettings(),
+    activeUsers: List<UserProfile> = emptyList(),
     onEnterPip: () -> Unit = {},
     onToggleFollowHost: () -> Unit = {},
     onToggleCameraFlip: () -> Unit,
@@ -131,6 +135,11 @@ fun VideoLiveRoomContent(
     onToggleHostMic: () -> Unit,
     onSendMessage: (String) -> Unit,
     onOpenGifts: () -> Unit,
+    onOpenLuckyPlay: () -> Unit = onOpenGifts,
+    onGiftUser: (userId: String, displayName: String, avatarUrl: String) -> Unit = { _, _, _ -> },
+    onOpenShop: () -> Unit = {},
+    onOpenGiftGallery: () -> Unit = {},
+    onOpenLuckyTasks: () -> Unit = {},
     onQuickBoostPkSide: (String) -> Unit = {},
     leftPkSenders: List<PkGiftSenderSummary> = emptyList(),
     rightPkSenders: List<PkGiftSenderSummary> = emptyList(),
@@ -157,6 +166,13 @@ fun VideoLiveRoomContent(
     onOpenHostProfile: () -> Unit = {},
     onEndOrLeaveRoom: () -> Unit
 ) {
+    val hostFrameId = remember(activeUsers, room.hostId, currentUser.userId, currentUser.equippedFrameId) {
+        if (room.hostId == currentUser.userId) {
+            currentUser.equippedFrameId
+        } else {
+            activeUsers.firstOrNull { it.userId == room.hostId }?.equippedFrameId ?: ""
+        }
+    }
     val mySeat = seats.firstOrNull { it.guestId == currentUser.userId && it.seatStatus == "OCCUPIED" }
     val joinableSeat = seats.firstOrNull {
         it.seatStatus == "INVITED" && it.guestId == currentUser.userId
@@ -377,7 +393,8 @@ fun VideoLiveRoomContent(
                                 avatarUrl = room.hostAvatarUrl,
                                 displayName = room.hostName,
                                 size = 34.dp,
-                                online = true
+                                online = true,
+                                frameId = hostFrameId
                             )
                             Spacer(modifier = Modifier.width(7.dp))
                             Column(
@@ -599,6 +616,20 @@ fun VideoLiveRoomContent(
                 }
             }
 
+            // Top Marquee + Hourly Wage + Gift Gallery + Lucky Gift Tasks strip
+            if (!isVideoPk) {
+                val latestGiftMsg = remember(messages) { messages.lastOrNull { it.messageType == "GIFT" } }
+                Spacer(modifier = Modifier.height(6.dp))
+                RoomGiftMarqueeAndTasksStrip(
+                    room = room,
+                    currentUser = currentUser,
+                    latestGift = latestGiftMsg,
+                    settings = platformSettings,
+                    onOpenGallery = onOpenGiftGallery,
+                    onOpenLuckyTasks = onOpenLuckyTasks
+                )
+            }
+
             // Incoming Audio Call Banner for Host / Moderators while Live Streaming
             if (isHost || isMod) {
                 IncomingCallFloatingBanner(
@@ -775,6 +806,14 @@ fun VideoLiveRoomContent(
                     }
 
                     VideoToolCircle(
+                        icon = Icons.Filled.Storefront,
+                        contentDescription = "VIP Rides & Frames Shop",
+                        tint = StarGold,
+                        testTag = "video_shop_button",
+                        onClick = onOpenShop
+                    )
+
+                    VideoToolCircle(
                         icon = Icons.Filled.Share,
                         contentDescription = "Share room",
                         tint = Color.White,
@@ -870,8 +909,11 @@ fun VideoLiveRoomContent(
             ChatOverlay(
                 messages = messages,
                 isMuted = isMuted,
+                currentUserId = currentUser.userId,
                 onSendMessage = onSendMessage,
-                onOpenGifts = onOpenGifts
+                onOpenGifts = onOpenGifts,
+                onOpenLuckyPlay = onOpenLuckyPlay,
+                onGiftSender = onGiftUser
             )
 
             if (isHost) {
@@ -954,7 +996,12 @@ private fun CompactCallSeatCard(
             when (seat.seatStatus) {
                 "OCCUPIED" -> {
                     Box {
-                        UserAvatar(seat.guestAvatarUrl, seat.guestName, size = 32.dp, online = true)
+                        UserAvatar(
+                            avatarUrl = seat.guestAvatarUrl,
+                            displayName = seat.guestName,
+                            size = 32.dp,
+                            online = true
+                        )
                         if (isCurrentUser || isHostOrMod) {
                             Icon(
                                 imageVector = if (seat.micMuted) Icons.Filled.MicOff else Icons.Filled.Mic,

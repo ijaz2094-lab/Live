@@ -41,6 +41,7 @@ import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.filled.Storefront
 import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
@@ -116,6 +117,7 @@ fun HomeDiscoveryScreen(
     onOpenWallet: () -> Unit = {},
     onOpenGames: () -> Unit = {},
     onOpenRewards: (String) -> Unit = {},
+    onOpenShop: () -> Unit = {},
     onOpenNotifications: () -> Unit,
     onOpenSearch: () -> Unit,
     onToggleFollow: (UserProfile, Boolean) -> Unit = { _, _ -> },
@@ -387,6 +389,7 @@ fun HomeDiscoveryScreen(
                                                 "rewards" -> onOpenRewards("Regular")
                                                 "games" -> onOpenGames()
                                                 "refer" -> onOpenRewards("Refer")
+                                                "shop" -> onOpenShop()
                                                 else -> Unit
                                             }
                                         }
@@ -460,11 +463,32 @@ fun HomeDiscoveryScreen(
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.Center,
-                                    modifier = Modifier.padding(horizontal = 8.dp)
+                                    modifier = Modifier.padding(horizontal = 6.dp)
                                 ) {
-                                    Icon(Icons.Filled.CardGiftcard, contentDescription = "Refer $25", tint = StarGold, modifier = Modifier.size(16.dp))
-                                    Spacer(modifier = Modifier.width(5.dp))
+                                    Icon(Icons.Filled.CardGiftcard, contentDescription = "Refer $25", tint = StarGold, modifier = Modifier.size(15.dp))
+                                    Spacer(modifier = Modifier.width(4.dp))
                                     Text("Refer $25", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, color = Color.White, maxLines = 1)
+                                }
+                            }
+                            Surface(
+                                color = Color(0xFF3A240B),
+                                shape = RoundedCornerShape(14.dp),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(48.dp)
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .border(1.dp, StarGold.copy(alpha = 0.55f), RoundedCornerShape(14.dp))
+                                    .clickable(onClick = onOpenShop)
+                                    .testTag("home_open_shop_pill")
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.Center,
+                                    modifier = Modifier.padding(horizontal = 6.dp)
+                                ) {
+                                    Icon(Icons.Filled.Storefront, contentDescription = "VIP Shop", tint = StarGold, modifier = Modifier.size(15.dp))
+                                    Spacer(modifier = Modifier.width(4.dp))
+                                    Text("Shop", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, color = Color.White, maxLines = 1)
                                 }
                             }
                         }

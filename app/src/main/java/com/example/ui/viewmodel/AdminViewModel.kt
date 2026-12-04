@@ -188,10 +188,22 @@ class AdminViewModel(
         coinPrice: Long,
         diamondValue: Long,
         iconKey: String,
-        active: Boolean
+        active: Boolean,
+        luckyReturnEnabled: Boolean = false,
+        unlit: Boolean = false
     ) = viewModelScope.launch {
         handleResult(
-            adminRepo.saveGift(giftId, name, category, coinPrice, diamondValue, iconKey, active),
+            adminRepo.saveGift(
+                giftId = giftId,
+                name = name,
+                category = category,
+                coinPrice = coinPrice,
+                diamondValue = diamondValue,
+                iconKey = iconKey,
+                active = active,
+                luckyReturnEnabled = luckyReturnEnabled,
+                unlit = unlit
+            ),
             "Gift '$name' saved"
         )
     }

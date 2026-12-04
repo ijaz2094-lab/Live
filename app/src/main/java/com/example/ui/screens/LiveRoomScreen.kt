@@ -101,16 +101,22 @@ import com.example.data.model.GuestSeat
 import com.example.data.model.LiveAudioCall
 import com.example.data.model.LiveMessage
 import com.example.data.model.LiveRoom
+import com.example.data.model.LuckyPlayRecord
+import com.example.data.model.LuckyPlayResult
 import com.example.data.model.PkBattleRecord
+import com.example.data.model.PlatformSettings
 import com.example.data.model.UiState
 import com.example.data.model.UserProfile
 import com.example.data.model.VirtualGift
+import com.example.data.model.findShopItemById
 import com.example.data.preferences.BetaOptionsState
 import com.example.ui.components.BindPipLifecycleController
 import com.example.ui.components.GiftBadge
 import com.example.ui.components.LocalIsInPipMode
 import com.example.ui.components.RoomCoverImage
 import com.example.ui.components.UserAvatar
+import com.example.ui.components.VIP_ENTRANCE_DURATION_MS
+import com.example.ui.components.VipRideEntranceOverlay
 import com.example.ui.components.enterPipMode
 import com.example.ui.theme.CoralPulse
 import com.example.ui.theme.CyanGlow
@@ -129,6 +135,10 @@ fun LiveRoomScreen(
     audioCalls: List<LiveAudioCall> = emptyList(),
     gifts: List<VirtualGift>,
     activeGiftBurst: LiveMessage?,
+    activeEntryBanner: LiveMessage? = null,
+    luckyPlays: List<LuckyPlayRecord> = emptyList(),
+    latestLuckyResult: LuckyPlayResult? = null,
+    platformSettings: PlatformSettings = PlatformSettings(),
     currentUser: UserProfile,
     activeUsers: List<UserProfile>,
     liveRooms: List<LiveRoom> = emptyList(),
@@ -139,12 +149,16 @@ fun LiveRoomScreen(
     actionMessage: String?,
     onClearMessage: () -> Unit,
     onClearGiftBurst: () -> Unit,
-    onEnterRoom: (Boolean) -> Unit,
+    onClearEntryBanner: () -> Unit = {},
+    onClearLuckyResult: () -> Unit = {},
+    onEnterRoom: (Boolean, UserProfile?) -> Unit,
+    onAnnounceEquippedRide: (UserProfile) -> Unit = {},
     onLeaveRoom: (Boolean) -> Unit,
     onRecordHostStreamMinute: (isPartyRoom: Boolean) -> Unit = {},
     onEndRoom: () -> Unit,
     onSendMessage: (String) -> Unit,
-    onSendGift: (LiveRoom, VirtualGift, String) -> Unit,
+    onSendGift: (LiveRoom, VirtualGift, String, Long, String, String, Boolean) -> Unit,
+    onClaimDailyLuckyTask: () -> Unit = {},
     onStartPk: (
         pkMode: String,
         opponentId: String,
@@ -179,6 +193,7 @@ fun LiveRoomScreen(
     followingIds: Set<String> = emptySet(),
     onOpenDirectChat: (String) -> Unit = {},
     onOpenRoom: (String) -> Unit = {},
+    onOpenShop: () -> Unit = {},
     onGoToWallet: () -> Unit,
     onBack: () -> Unit
 ) {
@@ -198,6 +213,11 @@ fun LiveRoomScreen(
         )
 
     var showGiftsSheet by remember { mutableStateOf(false) }
+    var giftSheetInitialTab by remember { mutableStateOf("Lucky") }
+    var giftTargetRecipient by remember { mutableStateOf<UserProfile?>(null) }
+    var giftInitialRecipientId by remember { mutableStateOf<String?>(null) }
+    var showGiftGalleryDialog by remember { mutableStateOf(false) }
+    var showLuckyTasksDialog by remember { mutableStateOf(false) }
     var showPkSheet by remember { mutableStateOf(false) }
     var showCallManagerSheet by remember { mutableStateOf(false) }
     var giftPkSide by remember { mutableStateOf("LEFT") }
@@ -324,7 +344,16 @@ fun LiveRoomScreen(
     LaunchedEffect(room?.id, room?.status, isAuthorizedForRoom, isBlocked) {
         if (room != null && room.status == "LIVE" && isAuthorizedForRoom && !isBlocked && !hasEnteredAuthorizedRoom) {
             hasEnteredAuthorizedRoom = true
-            onEnterRoom(room.hostId == currentUser.userId)
+            onEnterRoom(room.hostId == currentUser.userId, currentUser)
+        }
+    }
+
+    // Also trigger 5s entrance animation if profile/equippedRideId finishes syncing right after entering
+    LaunchedEffect(room?.id, isAuthorizedForRoom, isBlocked, currentUser.equippedRideId, currentUser.userId) {
+        if (room != null && room.status == "LIVE" && isAuthorizedForRoom && !isBlocked &&
+            currentUser.userId.isNotBlank() && currentUser.equippedRideId.isNotBlank() && hasEnteredAuthorizedRoom
+        ) {
+            onAnnounceEquippedRide(currentUser)
         }
     }
 
@@ -347,6 +376,20 @@ fun LiveRoomScreen(
         if (activeGiftBurst != null) {
             delay(2800L)
             onClearGiftBurst()
+        }
+    }
+
+    LaunchedEffect(activeEntryBanner?.id) {
+        if (activeEntryBanner != null) {
+            delay(VIP_ENTRANCE_DURATION_MS.toLong() + 150L)
+            onClearEntryBanner()
+        }
+    }
+
+    LaunchedEffect(latestLuckyResult) {
+        if (latestLuckyResult != null) {
+            delay(3600L)
+            onClearLuckyResult()
         }
     }
 
@@ -688,6 +731,8 @@ fun LiveRoomScreen(
                             localMicLevel = localMicLevel,
                             isFollowingHost = isFollowingHost,
                             pipEnabled = betaOptions.pipEnabled,
+                            platformSettings = platformSettings,
+                            activeUsers = activeUsers,
                             activeGiftBurst = activeGiftBurst,
                             onEnterPip = { enterPipMode(context, 9, 16) },
                             onToggleFollowHost = onToggleFollowHost,
@@ -697,9 +742,37 @@ fun LiveRoomScreen(
                             },
                             onToggleHostMic = handleToggleHostMic,
                             onSendMessage = onSendMessage,
-                            onOpenGifts = { showGiftsSheet = true },
+                            onOpenGifts = {
+                                giftTargetRecipient = null
+                                giftInitialRecipientId = null
+                                giftSheetInitialTab = "Gift"
+                                showGiftsSheet = true
+                            },
+                            onOpenLuckyPlay = {
+                                giftTargetRecipient = null
+                                giftInitialRecipientId = null
+                                giftSheetInitialTab = "Lucky Play"
+                                showGiftsSheet = true
+                            },
+                            onGiftUser = { targetId, targetName, targetAvatar ->
+                                giftTargetRecipient = activeUsers.firstOrNull { it.userId == targetId }
+                                    ?: UserProfile(
+                                        userId = targetId,
+                                        displayName = targetName.ifBlank { "User" },
+                                        avatarUrl = targetAvatar
+                                    )
+                                giftInitialRecipientId = targetId
+                                giftSheetInitialTab = "Gift"
+                                showGiftsSheet = true
+                            },
+                            onOpenShop = onOpenShop,
+                            onOpenGiftGallery = { showGiftGalleryDialog = true },
+                            onOpenLuckyTasks = { showLuckyTasksDialog = true },
                             onQuickBoostPkSide = { side ->
+                                giftTargetRecipient = null
+                                giftInitialRecipientId = null
                                 giftPkSide = side
+                                giftSheetInitialTab = "Lucky Play"
                                 showGiftsSheet = true
                             },
                             leftPkSenders = leftPkSenders,
@@ -770,6 +843,8 @@ fun LiveRoomScreen(
                             speakerEnabled = speakerEnabled,
                             isFollowingHost = isFollowingHost,
                             pipEnabled = betaOptions.pipEnabled,
+                            platformSettings = platformSettings,
+                            activeUsers = activeUsers,
                             onEnterPip = { enterPipMode(context, 9, 16) },
                             onToggleFollowHost = onToggleFollowHost,
                             onToggleCameraFlip = { useFrontCamera = !useFrontCamera },
@@ -778,9 +853,37 @@ fun LiveRoomScreen(
                             },
                             onToggleHostMic = handleToggleHostMic,
                             onSendMessage = onSendMessage,
-                            onOpenGifts = { showGiftsSheet = true },
+                            onOpenGifts = {
+                                giftTargetRecipient = null
+                                giftInitialRecipientId = null
+                                giftSheetInitialTab = "Gift"
+                                showGiftsSheet = true
+                            },
+                            onOpenLuckyPlay = {
+                                giftTargetRecipient = null
+                                giftInitialRecipientId = null
+                                giftSheetInitialTab = "Lucky Play"
+                                showGiftsSheet = true
+                            },
+                            onGiftUser = { targetId, targetName, targetAvatar ->
+                                giftTargetRecipient = activeUsers.firstOrNull { it.userId == targetId }
+                                    ?: UserProfile(
+                                        userId = targetId,
+                                        displayName = targetName.ifBlank { "User" },
+                                        avatarUrl = targetAvatar
+                                    )
+                                giftInitialRecipientId = targetId
+                                giftSheetInitialTab = "Gift"
+                                showGiftsSheet = true
+                            },
+                            onOpenShop = onOpenShop,
+                            onOpenGiftGallery = { showGiftGalleryDialog = true },
+                            onOpenLuckyTasks = { showLuckyTasksDialog = true },
                             onQuickBoostPkSide = { side ->
+                                giftTargetRecipient = null
+                                giftInitialRecipientId = null
                                 giftPkSide = side
+                                giftSheetInitialTab = "Lucky Play"
                                 showGiftsSheet = true
                             },
                             leftPkSenders = leftPkSenders,
@@ -830,6 +933,47 @@ fun LiveRoomScreen(
                         )
                     }
 
+                    // Full-stage ~5-second Animated VIP Ride Entrance Showcase (Sher, Car, Motorcycle, Cycle)
+                    AnimatedVisibility(
+                        visible = activeEntryBanner != null && !isInPipMode,
+                        enter = fadeIn() + scaleIn(initialScale = 0.94f, animationSpec = spring(stiffness = Spring.StiffnessMediumLow)),
+                        exit = fadeOut() + scaleOut(targetScale = 1.04f),
+                        modifier = Modifier.fillMaxSize()
+                    ) {
+                        activeEntryBanner?.let { entryMsg ->
+                            val frameId = if (entryMsg.senderId == currentUser.userId) {
+                                currentUser.equippedFrameId
+                            } else {
+                                activeUsers.firstOrNull { it.userId == entryMsg.senderId }?.equippedFrameId ?: ""
+                            }
+                            VipRideEntranceOverlay(
+                                rideId = entryMsg.entryRideId,
+                                rideName = entryMsg.entryRideName,
+                                senderName = entryMsg.senderName,
+                                senderAvatarUrl = entryMsg.senderAvatarUrl,
+                                senderFrameId = frameId,
+                                onDismiss = onClearEntryBanner
+                            )
+                        }
+                    }
+
+                    // Animated Lucky Play Award Overlay
+                    AnimatedVisibility(
+                        visible = latestLuckyResult != null && !isInPipMode,
+                        enter = scaleIn(spring(stiffness = Spring.StiffnessMediumLow)) + fadeIn(),
+                        exit = scaleOut() + fadeOut(),
+                        modifier = Modifier
+                            .align(Alignment.TopCenter)
+                            .padding(top = 138.dp, start = 16.dp, end = 16.dp)
+                    ) {
+                        latestLuckyResult?.let { res ->
+                            LuckyWinCelebrationCard(
+                                result = res,
+                                onDismiss = onClearLuckyResult
+                            )
+                        }
+                    }
+
                     // Animated Gift Burst Overlay
                     AnimatedVisibility(
                         visible = activeGiftBurst != null && !isInPipMode,
@@ -852,14 +996,25 @@ fun LiveRoomScreen(
                                     GiftBadge(iconKey = "crown", size = 54.dp)
                                     Spacer(modifier = Modifier.width(14.dp))
                                     Column {
+                                        val qtyPrefix = if (giftMsg.giftCount > 1L) "${giftMsg.giftCount}x " else ""
                                         Text(
-                                            text = "${giftMsg.senderName} sent ${giftMsg.giftName}!",
+                                            text = "${giftMsg.senderName} sent $qtyPrefix${giftMsg.giftName}!",
                                             style = MaterialTheme.typography.titleMedium,
                                             color = StarGold,
                                             fontWeight = FontWeight.Bold
                                         )
+                                        val luckyLine = if (giftMsg.luckyReturnCoins > 0L) {
+                                            " • Lucky +${giftMsg.luckyReturnCoins} (${giftMsg.luckyMultiplierLabel})"
+                                        } else {
+                                            ""
+                                        }
+                                        val backGiftLine = if (giftMsg.backGiftName.isNotBlank()) {
+                                            " • +Back Gift: ${giftMsg.backGiftName}"
+                                        } else {
+                                            ""
+                                        }
                                         Text(
-                                            text = "+${giftMsg.giftCoins} Coins Gift Shower",
+                                            text = "+${giftMsg.giftCoins} Coins Gift Shower$luckyLine$backGiftLine",
                                             style = MaterialTheme.typography.bodyMedium,
                                             color = Color.White
                                         )
@@ -873,104 +1028,49 @@ fun LiveRoomScreen(
         }
     }
 
-    // Virtual Gifts Bottom Sheet
+    // Virtual Gifts + Lucky Play Bottom Sheet (Screenshot Menu)
     if (showGiftsSheet && room != null) {
-        ModalBottomSheet(onDismissRequest = { showGiftsSheet = false }) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 8.dp)
-            ) {
-                Row(
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Text("Send Virtual Gift", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Filled.Star, contentDescription = null, tint = StarGold, modifier = Modifier.size(18.dp))
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text("${currentUser.coins} Coins", fontWeight = FontWeight.Bold)
-                        Spacer(modifier = Modifier.width(8.dp))
-                        TextButton(onClick = {
-                            showGiftsSheet = false
-                            onGoToWallet()
-                        }) {
-                            Text("Recharge")
-                        }
-                    }
-                }
-                    if (room.pkActive) {
-                        Spacer(modifier = Modifier.height(6.dp))
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            FilterChip(
-                                selected = giftPkSide == "LEFT",
-                                onClick = { giftPkSide = "LEFT" },
-                                label = { Text("Boost ${room.hostName}", maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                                colors = FilterChipDefaults.filterChipColors(
-                                    selectedContainerColor = ElectricViolet,
-                                    selectedLabelColor = Color.White
-                                ),
-                                modifier = Modifier.weight(1f)
-                            )
-                            FilterChip(
-                                selected = giftPkSide == "RIGHT",
-                                onClick = { giftPkSide = "RIGHT" },
-                                label = {
-                                    Text(
-                                        "Boost ${room.pkOpponentName.ifBlank { "Challenger" }}",
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                },
-                                colors = FilterChipDefaults.filterChipColors(
-                                    selectedContainerColor = CoralPulse,
-                                    selectedLabelColor = Color.White
-                                ),
-                                modifier = Modifier.weight(1f)
-                            )
-                        }
-                    }
-                    Spacer(modifier = Modifier.height(10.dp))
-                    LazyVerticalGrid(
-                        columns = GridCells.Fixed(3),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp),
-                        contentPadding = PaddingValues(bottom = 24.dp),
-                        modifier = Modifier.heightIn(max = 320.dp)
-                    ) {
-                        items(gifts, key = { it.id }) { gift ->
-                            Card(
-                                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clickable {
-                                        onSendGift(room, gift, if (room.pkActive) giftPkSide else "LEFT")
-                                        showGiftsSheet = false
-                                    }
-                                    .testTag("send_gift_${gift.id}")
-                            ) {
-                                Column(
-                                    horizontalAlignment = Alignment.CenterHorizontally,
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(10.dp)
-                                ) {
-                                    GiftBadge(iconKey = gift.iconKey, size = 44.dp)
-                                    Spacer(modifier = Modifier.height(6.dp))
-                                    Text(gift.name, style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                    Text("${gift.coinPrice} coins", style = MaterialTheme.typography.labelSmall, color = StarGold, fontWeight = FontWeight.Bold)
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
+        LuckyGiftBottomSheet(
+            room = room,
+            seats = seats,
+            remoteGifts = gifts,
+            currentUser = currentUser,
+            luckyPlays = luckyPlays,
+            settings = platformSettings,
+            initialPkSide = giftPkSide,
+            initialTab = giftSheetInitialTab,
+            extraRecipient = giftTargetRecipient,
+            initialRecipientId = giftInitialRecipientId,
+            activeUsers = activeUsers,
+            onDismiss = {
+                showGiftsSheet = false
+                giftTargetRecipient = null
+                giftInitialRecipientId = null
+            },
+            onSendGift = { gift, pkSide, qty, recipientId, recipientName, useFromBag ->
+                onSendGift(room, gift, pkSide, qty, recipientId, recipientName, useFromBag)
+            },
+            onOpenLuckyTasks = { showLuckyTasksDialog = true },
+            onOpenWallet = onGoToWallet
+        )
+    }
+
+    if (showGiftGalleryDialog) {
+        GiftGalleryDialog(
+            currentUser = currentUser,
+            onDismiss = { showGiftGalleryDialog = false }
+        )
+    }
+
+    if (showLuckyTasksDialog) {
+        LuckyGiftTasksDialog(
+            currentUser = currentUser,
+            settings = platformSettings,
+            luckyPlays = luckyPlays,
+            onClaimDailyReward = onClaimDailyLuckyTask,
+            onDismiss = { showLuckyTasksDialog = false }
+        )
+    }
 
     // PK Battle Picker Sheet (Live Video PK & Live Audio PK)
     if (showPkSheet && room != null) {

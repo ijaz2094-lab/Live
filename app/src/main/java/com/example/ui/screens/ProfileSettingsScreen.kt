@@ -55,6 +55,7 @@ import androidx.compose.material.icons.filled.PhotoCamera
 import androidx.compose.material.icons.filled.PictureInPictureAlt
 import androidx.compose.material.icons.filled.RadioButtonChecked
 import androidx.compose.material.icons.filled.RadioButtonUnchecked
+import androidx.compose.material.icons.filled.Storefront
 import androidx.compose.material.icons.filled.VerifiedUser
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -103,6 +104,7 @@ import com.example.data.model.LiveRoom
 import com.example.data.model.PlatformSettings
 import com.example.data.model.UserPrivateInfo
 import com.example.data.model.UserProfile
+import com.example.data.model.findShopItemById
 import com.example.data.preferences.BetaOptionsState
 import com.example.ui.components.UserAvatar
 import com.example.ui.localization.AppStrings
@@ -154,6 +156,7 @@ fun ProfileSettingsScreen(
     onOpenHostVerification: () -> Unit = {},
     onOpenRewards: (String) -> Unit = {},
     onOpenGames: () -> Unit = {},
+    onOpenShop: () -> Unit = {},
     onOpenRoom: (String) -> Unit = {},
     onOpenAdminPanel: () -> Unit,
     onSignOut: () -> Unit
@@ -256,7 +259,8 @@ fun ProfileSettingsScreen(
                                     avatarUrl = currentUser.avatarUrl,
                                     displayName = currentUser.displayName,
                                     size = 56.dp,
-                                    online = currentUser.online
+                                    online = currentUser.online,
+                                    frameId = currentUser.equippedFrameId
                                 )
                                 Surface(
                                     color = ElectricViolet,
@@ -315,6 +319,24 @@ fun ProfileSettingsScreen(
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
+                                findShopItemById(currentUser.equippedRideId)?.let { ride ->
+                                    Spacer(modifier = Modifier.height(3.dp))
+                                    Surface(
+                                        color = StarGold.copy(alpha = 0.16f),
+                                        shape = RoundedCornerShape(50),
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(50))
+                                            .clickable(onClick = onOpenShop)
+                                    ) {
+                                        Text(
+                                            text = "VIP Ride: ${ride.name}",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = StarGold,
+                                            fontWeight = FontWeight.Bold,
+                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                                        )
+                                    }
+                                }
                             }
                         }
 
@@ -741,6 +763,16 @@ fun ProfileSettingsScreen(
                                 tint = ElectricViolet,
                                 testTag = "profile_activity_tile",
                                 onClick = { onOpenRewards("Activity") },
+                                modifier = Modifier.weight(1f)
+                            )
+
+                            CompactProfileIconTile(
+                                icon = Icons.Filled.Storefront,
+                                label = "Shop Now",
+                                status = "Rides",
+                                tint = StarGold,
+                                testTag = "profile_shop_tile",
+                                onClick = onOpenShop,
                                 modifier = Modifier.weight(1f)
                             )
                         }

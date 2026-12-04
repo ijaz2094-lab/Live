@@ -2,6 +2,7 @@ package com.example.ui.components
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -19,6 +20,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Send
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.CardGiftcard
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -51,8 +53,11 @@ import com.example.ui.theme.StarGold
 fun ChatOverlay(
     messages: List<LiveMessage>,
     isMuted: Boolean,
+    currentUserId: String = "",
     onSendMessage: (String) -> Unit,
     onOpenGifts: () -> Unit,
+    onOpenLuckyPlay: () -> Unit = onOpenGifts,
+    onGiftSender: (senderId: String, senderName: String, senderAvatar: String) -> Unit = { _, _, _ -> },
     modifier: Modifier = Modifier
 ) {
     var chatInput by remember { mutableStateOf("") }
@@ -77,7 +82,15 @@ fun ChatOverlay(
                 .testTag("chat_overlay_list")
         ) {
             items(messages, key = { it.id }) { msg ->
-                ChatBubbleRow(msg = msg)
+                ChatBubbleRow(
+                    msg = msg,
+                    canGiftSender = msg.senderId.isNotBlank() &&
+                        msg.senderId != currentUserId &&
+                        msg.messageType != "SYSTEM",
+                    onGiftSender = {
+                        onGiftSender(msg.senderId, msg.senderName, msg.senderAvatarUrl)
+                    }
+                )
             }
         }
 
@@ -124,7 +137,7 @@ fun ChatOverlay(
                 },
                 enabled = !isMuted && chatInput.isNotBlank(),
                 modifier = Modifier
-                    .size(46.dp)
+                    .size(48.dp)
                     .clip(CircleShape)
                     .background(ElectricViolet)
                     .testTag("send_chat_button")
@@ -133,9 +146,21 @@ fun ChatOverlay(
             }
 
             IconButton(
+                onClick = onOpenLuckyPlay,
+                modifier = Modifier
+                    .size(48.dp)
+                    .clip(CircleShape)
+                    .background(Brush.linearGradient(listOf(StarGold, ElectricViolet)))
+                    .border(1.5.dp, Color.White.copy(alpha = 0.35f), CircleShape)
+                    .testTag("open_lucky_play_button")
+            ) {
+                Icon(Icons.Filled.AutoAwesome, contentDescription = "Lucky Play", tint = Color.White, modifier = Modifier.size(20.dp))
+            }
+
+            IconButton(
                 onClick = onOpenGifts,
                 modifier = Modifier
-                    .size(46.dp)
+                    .size(48.dp)
                     .clip(CircleShape)
                     .background(Brush.linearGradient(listOf(CoralPulse, StarGold)))
                     .testTag("open_gifts_button")
@@ -147,15 +172,24 @@ fun ChatOverlay(
 }
 
 @Composable
-fun ChatBubbleRow(msg: LiveMessage) {
+fun ChatBubbleRow(
+    msg: LiveMessage,
+    canGiftSender: Boolean = false,
+    onGiftSender: () -> Unit = {}
+) {
     Surface(
-        color = when (msg.messageType) {
-            "GIFT" -> Color(0x994A154B)
-            "SYSTEM" -> Color(0x992E1A4F)
+        color = when {
+            msg.entryRideId.isNotBlank() -> Color(0xBB3A2208)
+            msg.messageType == "GIFT" -> Color(0x994A154B)
+            msg.messageType == "SYSTEM" -> Color(0x992E1A4F)
             else -> Color(0x78120B24)
         },
         shape = RoundedCornerShape(14.dp),
-        modifier = Modifier.border(1.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(14.dp))
+        modifier = Modifier.border(
+            1.dp,
+            if (msg.entryRideId.isNotBlank()) StarGold.copy(alpha = 0.65f) else Color.White.copy(alpha = 0.12f),
+            RoundedCornerShape(14.dp)
+        )
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
@@ -175,7 +209,8 @@ fun ChatBubbleRow(msg: LiveMessage) {
             Text(
                 text = msg.text,
                 style = MaterialTheme.typography.bodySmall,
-                color = Color.White,
+                color = if (msg.entryRideId.isNotBlank()) StarGold else Color.White,
+                fontWeight = if (msg.entryRideId.isNotBlank()) FontWeight.Bold else FontWeight.Normal,
                 modifier = Modifier.weight(1f)
             )
             if (msg.giftCoins > 0) {
@@ -192,6 +227,37 @@ fun ChatBubbleRow(msg: LiveMessage) {
                         fontSize = 10.sp,
                         modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                     )
+                }
+            }
+            if (canGiftSender) {
+                Spacer(modifier = Modifier.width(6.dp))
+                Surface(
+                    color = StarGold.copy(alpha = 0.22f),
+                    shape = RoundedCornerShape(50),
+                    modifier = Modifier
+                        .border(1.dp, StarGold.copy(alpha = 0.55f), RoundedCornerShape(50))
+                        .clip(RoundedCornerShape(50))
+                        .clickable(onClick = onGiftSender)
+                        .testTag("gift_chat_message_${msg.id}")
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.CardGiftcard,
+                            contentDescription = "Gift ${msg.senderName}",
+                            tint = StarGold,
+                            modifier = Modifier.size(11.dp)
+                        )
+                        Spacer(modifier = Modifier.width(3.dp))
+                        Text(
+                            text = "Gift",
+                            color = StarGold,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.ExtraBold
+                        )
+                    }
                 }
             }
         }

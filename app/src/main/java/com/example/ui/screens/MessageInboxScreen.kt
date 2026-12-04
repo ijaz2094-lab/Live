@@ -33,6 +33,8 @@ import androidx.compose.material.icons.automirrored.filled.Chat
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AttachMoney
+import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.CardGiftcard
 import androidx.compose.material.icons.filled.ChatBubble
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Equalizer
@@ -42,6 +44,7 @@ import androidx.compose.material.icons.filled.Mood
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Storefront
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -79,8 +82,11 @@ import com.example.data.model.DirectConversation
 import com.example.data.model.DirectMessage
 import com.example.data.model.FollowRelation
 import com.example.data.model.LiveRoom
+import com.example.data.model.LuckyPlayRecord
+import com.example.data.model.PlatformSettings
 import com.example.data.model.PromoBanner
 import com.example.data.model.UserProfile
+import com.example.data.model.VirtualGift
 import com.example.ui.components.EmptyStateCard
 import com.example.ui.components.UserAvatar
 import com.example.ui.localization.AppStrings
@@ -884,13 +890,21 @@ fun DirectChatScreen(
     peer: UserProfile,
     peerLiveRoom: LiveRoom?,
     messages: List<DirectMessage>,
+    gifts: List<VirtualGift> = emptyList(),
+    luckyPlays: List<LuckyPlayRecord> = emptyList(),
+    platformSettings: PlatformSettings = PlatformSettings(),
     onSendMessage: (String, String) -> Unit,
+    onSendDirectGift: (gift: VirtualGift, quantity: Long, useFromBag: Boolean) -> Unit = { _, _, _ -> },
     onMarkRead: () -> Unit,
     onWatchLive: (String) -> Unit,
+    onOpenWallet: () -> Unit = {},
+    onOpenShop: () -> Unit = {},
     onBack: () -> Unit
 ) {
     var messageInput by remember { mutableStateOf("") }
     var showStickers by remember { mutableStateOf(false) }
+    var showGiftSheet by remember { mutableStateOf(false) }
+    var giftInitialTab by remember { mutableStateOf("Gift") }
     val listState = rememberLazyListState()
 
     BackHandler { onBack() }
@@ -919,7 +933,8 @@ fun DirectChatScreen(
                             avatarUrl = peer.avatarUrl,
                             displayName = peer.displayName,
                             size = 38.dp,
-                            online = peer.online
+                            online = peer.online,
+                            frameId = peer.equippedFrameId
                         )
                         Spacer(modifier = Modifier.width(10.dp))
                         Column {
@@ -948,6 +963,12 @@ fun DirectChatScreen(
                     }
                 },
                 actions = {
+                    IconButton(
+                        onClick = onOpenShop,
+                        modifier = Modifier.testTag("direct_chat_shop_button")
+                    ) {
+                        Icon(Icons.Filled.Storefront, contentDescription = "VIP Rides & Frames Shop", tint = StarGold)
+                    }
                     if (peerLiveRoom != null) {
                         Button(
                             onClick = { onWatchLive(peerLiveRoom.id) },
@@ -986,9 +1007,9 @@ fun DirectChatScreen(
                     EmptyStateCard(
                         title = "Say hello to ${peer.displayName.ifBlank { "Host" }}!",
                         subtitle = if (peer.online) {
-                            "${peer.displayName} is currently Online. Send a message or sticker to start chatting."
+                            "${peer.displayName} is currently Online. Send a message, sticker, or Lucky Gift!"
                         } else {
-                            "${peer.displayName} is currently Offline. Your message will wait in their inbox."
+                            "${peer.displayName} is currently Offline. Your message or Gift will wait in their inbox."
                         },
                         icon = Icons.AutoMirrored.Filled.Chat
                     )
@@ -1006,7 +1027,14 @@ fun DirectChatScreen(
                         val isMine = msg.senderId == currentUser.userId
                         DirectMessageBubble(
                             msg = msg,
-                            isMine = isMine
+                            isMine = isMine,
+                            peerName = peer.displayName,
+                            onGiftSender = if (!isMine) {
+                                {
+                                    giftInitialTab = "Gift"
+                                    showGiftSheet = true
+                                }
+                            } else null
                         )
                     }
                 }
@@ -1044,14 +1072,16 @@ fun DirectChatScreen(
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 12.dp, vertical = 10.dp)
+                        .padding(horizontal = 8.dp, vertical = 8.dp)
                 ) {
                     IconButton(
                         onClick = { showStickers = !showStickers },
-                        modifier = Modifier.testTag("direct_chat_sticker_toggle")
+                        modifier = Modifier
+                            .size(44.dp)
+                            .testTag("direct_chat_sticker_toggle")
                     ) {
                         Icon(
                             imageVector = Icons.Filled.Mood,
@@ -1062,13 +1092,50 @@ fun DirectChatScreen(
                     OutlinedTextField(
                         value = messageInput,
                         onValueChange = { messageInput = it },
-                        placeholder = { Text("Type a message...") },
+                        placeholder = { Text("Type a message...", maxLines = 1, overflow = TextOverflow.Ellipsis) },
                         singleLine = true,
                         shape = RoundedCornerShape(24.dp),
                         modifier = Modifier
                             .weight(1f)
                             .testTag("direct_chat_input")
                     )
+                    IconButton(
+                        onClick = {
+                            giftInitialTab = "Lucky Play"
+                            showGiftSheet = true
+                        },
+                        modifier = Modifier
+                            .size(44.dp)
+                            .clip(CircleShape)
+                            .background(Brush.linearGradient(listOf(StarGold, ElectricViolet)))
+                            .border(1.dp, Color.White.copy(alpha = 0.35f), CircleShape)
+                            .testTag("open_direct_chat_lucky_play_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.AutoAwesome,
+                            contentDescription = "Lucky Play",
+                            tint = Color.White,
+                            modifier = Modifier.size(19.dp)
+                        )
+                    }
+                    IconButton(
+                        onClick = {
+                            giftInitialTab = "Gift"
+                            showGiftSheet = true
+                        },
+                        modifier = Modifier
+                            .size(44.dp)
+                            .clip(CircleShape)
+                            .background(Brush.linearGradient(listOf(Color(0xFFFF4D8D), StarGold)))
+                            .testTag("open_direct_chat_gifts_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.CardGiftcard,
+                            contentDescription = "Send Gift",
+                            tint = Color.White,
+                            modifier = Modifier.size(19.dp)
+                        )
+                    }
                     IconButton(
                         onClick = {
                             if (messageInput.isNotBlank()) {
@@ -1093,63 +1160,172 @@ fun DirectChatScreen(
             }
         }
     }
+
+    if (showGiftSheet) {
+        LuckyGiftBottomSheet(
+            room = null,
+            seats = emptyList(),
+            remoteGifts = gifts,
+            currentUser = currentUser,
+            luckyPlays = luckyPlays,
+            settings = platformSettings,
+            initialPkSide = "LEFT",
+            initialTab = giftInitialTab,
+            extraRecipient = peer,
+            initialRecipientId = peer.userId,
+            activeUsers = listOf(currentUser, peer),
+            onDismiss = { showGiftSheet = false },
+            onSendGift = { gift, _, qty, _, _, useFromBag ->
+                onSendDirectGift(gift, qty, useFromBag)
+            },
+            onOpenLuckyTasks = {},
+            onOpenWallet = onOpenWallet
+        )
+    }
 }
 
 @Composable
 private fun DirectMessageBubble(
     msg: DirectMessage,
-    isMine: Boolean
+    isMine: Boolean,
+    peerName: String = "",
+    onGiftSender: (() -> Unit)? = null
 ) {
+    val isGiftMsg = msg.messageType == "GIFT"
     Column(
         horizontalAlignment = if (isMine) Alignment.End else Alignment.Start,
         modifier = Modifier.fillMaxWidth()
     ) {
-        Surface(
-            color = Color.Transparent,
-            shape = RoundedCornerShape(
-                topStart = 18.dp,
-                topEnd = 18.dp,
-                bottomStart = if (isMine) 18.dp else 4.dp,
-                bottomEnd = if (isMine) 4.dp else 18.dp
-            ),
-            modifier = Modifier
-                .widthIn(max = 280.dp)
-                .clip(
-                    RoundedCornerShape(
-                        topStart = 18.dp,
-                        topEnd = 18.dp,
-                        bottomStart = if (isMine) 18.dp else 4.dp,
-                        bottomEnd = if (isMine) 4.dp else 18.dp
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = if (isMine) Arrangement.End else Arrangement.Start,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Surface(
+                color = Color.Transparent,
+                shape = RoundedCornerShape(
+                    topStart = 18.dp,
+                    topEnd = 18.dp,
+                    bottomStart = if (isMine) 18.dp else 4.dp,
+                    bottomEnd = if (isMine) 4.dp else 18.dp
+                ),
+                modifier = Modifier
+                    .widthIn(max = 270.dp)
+                    .clip(
+                        RoundedCornerShape(
+                            topStart = 18.dp,
+                            topEnd = 18.dp,
+                            bottomStart = if (isMine) 18.dp else 4.dp,
+                            bottomEnd = if (isMine) 4.dp else 18.dp
+                        )
                     )
-                )
-                .background(
-                    if (msg.messageType == "STICKER") {
-                        Brush.linearGradient(listOf(Color(0xFF471A75), CoralPulse))
-                    } else if (isMine) {
-                        Brush.linearGradient(listOf(ElectricViolet, CoralPulse))
-                    } else {
-                        Brush.linearGradient(
-                            listOf(
-                                MaterialTheme.colorScheme.surfaceVariant,
-                                MaterialTheme.colorScheme.surfaceVariant
+                    .then(
+                        if (isGiftMsg) {
+                            Modifier.border(
+                                1.5.dp,
+                                StarGold.copy(alpha = 0.8f),
+                                RoundedCornerShape(
+                                    topStart = 18.dp,
+                                    topEnd = 18.dp,
+                                    bottomStart = if (isMine) 18.dp else 4.dp,
+                                    bottomEnd = if (isMine) 4.dp else 18.dp
+                                )
                             )
+                        } else Modifier
+                    )
+                    .background(
+                        when {
+                            isGiftMsg -> Brush.linearGradient(listOf(Color(0xFF4D1E75), Color(0xFF8C4900)))
+                            msg.messageType == "STICKER" -> Brush.linearGradient(listOf(Color(0xFF471A75), CoralPulse))
+                            isMine -> Brush.linearGradient(listOf(ElectricViolet, CoralPulse))
+                            else -> Brush.linearGradient(
+                                listOf(
+                                    MaterialTheme.colorScheme.surfaceVariant,
+                                    MaterialTheme.colorScheme.surfaceVariant
+                                )
+                            )
+                        }
+                    )
+            ) {
+                Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp)) {
+                    if (isGiftMsg) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(
+                                imageVector = Icons.Filled.CardGiftcard,
+                                contentDescription = "Gift",
+                                tint = StarGold,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = msg.text,
+                                style = MaterialTheme.typography.titleSmall,
+                                color = StarGold,
+                                fontWeight = FontWeight.ExtraBold
+                            )
+                        }
+                        if (msg.giftCoins > 0L) {
+                            Spacer(modifier = Modifier.height(3.dp))
+                            Surface(
+                                color = StarGold.copy(alpha = 0.22f),
+                                shape = RoundedCornerShape(50)
+                            ) {
+                                Text(
+                                    text = "+${msg.giftCoins} Coins Gift",
+                                    color = StarGold,
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                                )
+                            }
+                        }
+                    } else {
+                        Text(
+                            text = msg.text,
+                            style = if (msg.messageType == "STICKER") MaterialTheme.typography.titleMedium else MaterialTheme.typography.bodyMedium,
+                            color = if (isMine || msg.messageType == "STICKER") Color.White else MaterialTheme.colorScheme.onSurface
                         )
                     }
-                )
-        ) {
-            Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp)) {
-                Text(
-                    text = msg.text,
-                    style = if (msg.messageType == "STICKER") MaterialTheme.typography.titleMedium else MaterialTheme.typography.bodyMedium,
-                    color = if (isMine || msg.messageType == "STICKER") Color.White else MaterialTheme.colorScheme.onSurface
-                )
-                Spacer(modifier = Modifier.height(2.dp))
-                Text(
-                    text = formatInboxTime(msg.createdAt),
-                    style = MaterialTheme.typography.labelSmall,
-                    fontSize = 10.sp,
-                    color = if (isMine || msg.messageType == "STICKER") Color.White.copy(alpha = 0.78f) else MaterialTheme.colorScheme.onSurfaceVariant
-                )
+                    Spacer(modifier = Modifier.height(2.dp))
+                    Text(
+                        text = formatInboxTime(msg.createdAt),
+                        style = MaterialTheme.typography.labelSmall,
+                        fontSize = 10.sp,
+                        color = if (isMine || msg.messageType == "STICKER" || isGiftMsg) Color.White.copy(alpha = 0.78f) else MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+
+            if (!isMine && onGiftSender != null) {
+                Spacer(modifier = Modifier.width(6.dp))
+                Surface(
+                    color = StarGold.copy(alpha = 0.18f),
+                    shape = RoundedCornerShape(50),
+                    modifier = Modifier
+                        .border(1.dp, StarGold.copy(alpha = 0.6f), RoundedCornerShape(50))
+                        .clip(RoundedCornerShape(50))
+                        .clickable(onClick = onGiftSender)
+                        .testTag("gift_direct_message_${msg.id}")
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.CardGiftcard,
+                            contentDescription = "Send gift to $peerName",
+                            tint = StarGold,
+                            modifier = Modifier.size(13.dp)
+                        )
+                        Spacer(modifier = Modifier.width(3.dp))
+                        Text(
+                            text = "Gift",
+                            color = StarGold,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.ExtraBold
+                        )
+                    }
+                }
             }
         }
     }

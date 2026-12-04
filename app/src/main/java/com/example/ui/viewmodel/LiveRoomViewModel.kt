@@ -8,12 +8,17 @@ import com.example.data.model.GuestSeat
 import com.example.data.model.LiveAudioCall
 import com.example.data.model.LiveMessage
 import com.example.data.model.LiveRoom
+import com.example.data.model.LuckyPlayRecord
+import com.example.data.model.LuckyPlayResult
 import com.example.data.model.PkBattleRecord
+import com.example.data.model.PlatformSettings
 import com.example.data.model.UiState
 import com.example.data.model.UserProfile
 import com.example.data.model.VirtualGift
+import com.example.data.model.findShopItemById
 import com.example.data.repository.LiveRoomRepository
 import com.example.data.repository.WalletAgencyRepository
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -36,8 +41,18 @@ class LiveRoomViewModel(
     private val _activeGiftBurst = MutableStateFlow<LiveMessage?>(null)
     val activeGiftBurst: StateFlow<LiveMessage?> = _activeGiftBurst.asStateFlow()
 
+    private val _latestLuckyResult = MutableStateFlow<LuckyPlayResult?>(null)
+    val latestLuckyResult: StateFlow<LuckyPlayResult?> = _latestLuckyResult.asStateFlow()
+
+    private val _activeEntryBanner = MutableStateFlow<LiveMessage?>(null)
+    val activeEntryBanner: StateFlow<LiveMessage?> = _activeEntryBanner.asStateFlow()
+
     private var lastSeenGiftId: String? = null
+    private var lastSeenEntryId: String? = null
     private var initialMessagesLoaded = false
+    private var entryRideAnnounced = false
+    private var localEntryUserId: String? = null
+    private var localEntryTriggeredAtMs: Long = 0L
 
     val roomState: StateFlow<UiState<LiveRoom?>> = roomRepo.observeRoom(roomId)
         .map<LiveRoom?, UiState<LiveRoom?>> { UiState.Success(it) }
@@ -51,12 +66,24 @@ class LiveRoomViewModel(
     val messages: StateFlow<List<LiveMessage>> = roomRepo.observeMessages(roomId)
         .onEach { list ->
             val latestGift = list.lastOrNull { it.messageType == "GIFT" }
+            val latestEntry = list.lastOrNull { it.entryRideId.isNotBlank() }
             if (!initialMessagesLoaded) {
                 initialMessagesLoaded = true
                 lastSeenGiftId = latestGift?.id
-            } else if (latestGift != null && latestGift.id != lastSeenGiftId) {
-                lastSeenGiftId = latestGift.id
-                _activeGiftBurst.value = latestGift
+                lastSeenEntryId = latestEntry?.id
+            } else {
+                if (latestGift != null && latestGift.id != lastSeenGiftId) {
+                    lastSeenGiftId = latestGift.id
+                    _activeGiftBurst.value = latestGift
+                }
+                if (latestEntry != null && latestEntry.id != lastSeenEntryId) {
+                    lastSeenEntryId = latestEntry.id
+                    val isRecentSelfEcho = latestEntry.senderId == localEntryUserId &&
+                        (System.currentTimeMillis() - localEntryTriggeredAtMs) < 7000L
+                    if (!isRecentSelfEcho) {
+                        _activeEntryBanner.value = latestEntry
+                    }
+                }
             }
         }
         .catch { unwrapFirestoreError(it) }
@@ -82,6 +109,10 @@ class LiveRoomViewModel(
         .catch { emit(emptyList()) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), emptyList())
 
+    fun observeLuckyPlays(userId: String): Flow<List<LuckyPlayRecord>> =
+        roomRepo.observeUserLuckyPlays(userId)
+            .catch { emit(emptyList()) }
+
     fun clearMessage() {
         _actionMessage.value = null
     }
@@ -90,11 +121,46 @@ class LiveRoomViewModel(
         _activeGiftBurst.value = null
     }
 
-    fun onEnterRoom(isHost: Boolean) {
+    fun clearLuckyResult() {
+        _latestLuckyResult.value = null
+    }
+
+    fun clearEntryBanner() {
+        _activeEntryBanner.value = null
+    }
+
+    fun onEnterRoom(isHost: Boolean, enteringUser: UserProfile? = null) {
         if (!isHost) {
             viewModelScope.launch {
                 roomRepo.adjustViewerCount(roomId, 1L)
             }
+        }
+        if (enteringUser != null) {
+            maybeAnnounceEquippedRide(enteringUser)
+        }
+    }
+
+    fun maybeAnnounceEquippedRide(enteringUser: UserProfile) {
+        if (entryRideAnnounced || enteringUser.equippedRideId.isBlank() || enteringUser.userId.isBlank()) return
+        val ride = findShopItemById(enteringUser.equippedRideId) ?: return
+        entryRideAnnounced = true
+        localEntryUserId = enteringUser.userId
+        localEntryTriggeredAtMs = System.currentTimeMillis()
+        _activeEntryBanner.value = LiveMessage(
+            id = "local_entry_${roomId}_${enteringUser.userId}_${localEntryTriggeredAtMs}",
+            roomId = roomId,
+            senderId = enteringUser.userId,
+            senderName = enteringUser.displayName.ifBlank { "VIP Guest" },
+            senderStarId = enteringUser.starId,
+            senderAvatarUrl = enteringUser.avatarUrl,
+            text = "${enteringUser.displayName.ifBlank { "VIP Guest" }} arrived riding ${ride.name}!",
+            messageType = "SYSTEM",
+            giftCoins = 0L,
+            entryRideId = ride.id,
+            entryRideName = ride.name
+        )
+        viewModelScope.launch {
+            roomRepo.announceVipRoomEntry(roomId, enteringUser)
         }
     }
 
@@ -127,10 +193,57 @@ class LiveRoomViewModel(
         }
     }
 
-    fun sendGift(room: LiveRoom, gift: VirtualGift, sender: UserProfile, pkSide: String = "LEFT") {
+    fun sendGift(
+        room: LiveRoom,
+        gift: VirtualGift,
+        sender: UserProfile,
+        pkSide: String = "LEFT",
+        quantity: Long = 1L,
+        settings: PlatformSettings = PlatformSettings(),
+        recipientId: String = room.hostId,
+        recipientName: String = room.hostName,
+        useFromBag: Boolean = false
+    ) {
         viewModelScope.launch {
-            roomRepo.sendVirtualGift(room, gift, sender, pkSide)
+            roomRepo.sendVirtualGift(
+                room = room,
+                gift = gift,
+                sender = sender,
+                pkSide = pkSide,
+                quantity = quantity,
+                settings = settings,
+                recipientId = recipientId,
+                recipientName = recipientName,
+                useFromBag = useFromBag
+            )
+                .onSuccess { result ->
+                    _latestLuckyResult.value = result
+                    when {
+                        result.fromBag -> {
+                            _actionMessage.value = "Sent ${result.quantity}x ${result.giftName} from your Back-Gift Bag!"
+                        }
+                        result.returnCoins > 0L && result.backGiftName.isNotBlank() -> {
+                            _actionMessage.value = "Lucky Win! +${result.returnCoins} Coins & +1 Back Gift (${result.backGiftName}) added to Bag!"
+                        }
+                        result.returnCoins > 0L -> {
+                            _actionMessage.value = "Lucky Win! +${result.returnCoins} Coins returned (${result.multiplierLabel})"
+                        }
+                        result.backGiftName.isNotBlank() -> {
+                            _actionMessage.value = "Back Gift Won! +1 ${result.backGiftName} added to your Bag!"
+                        }
+                    }
+                }
                 .onFailure { _actionMessage.value = it.localizedMessage ?: "Failed to send gift" }
+        }
+    }
+
+    fun claimDailyLuckyTaskReward(settings: PlatformSettings) {
+        viewModelScope.launch {
+            roomRepo.claimDailyLuckyTaskReward(settings)
+                .onSuccess { bonus ->
+                    _actionMessage.value = "Lucky Gift Task Claimed! +$bonus Coins added!"
+                }
+                .onFailure { _actionMessage.value = it.localizedMessage ?: "Not eligible yet" }
         }
     }
 
